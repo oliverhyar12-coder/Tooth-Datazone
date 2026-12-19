@@ -1,0 +1,156 @@
+package com.datazone.tooth.presentation.settings
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.datazone.tooth.BuildConfig
+import com.datazone.tooth.R
+import com.datazone.tooth.domain.*
+import com.datazone.tooth.presentation.auth.Gate
+import com.datazone.tooth.presentation.components.*
+
+@Composable
+fun Settings(
+    state: Gate.Open,
+    available: Boolean,
+    busy: Boolean,
+    editClinic: () -> Unit,
+    changePin: () -> Unit,
+    biometric: () -> Unit,
+    preferences: (Preferences) -> Unit,
+    lock: () -> Unit,
+) {
+    val profile = state.clinic
+    val prefs = state.preferences
+    ScrollPage {
+        PageTitle("Settings", "Manage this clinic and device")
+        Panel {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Clinic information", Modifier.weight(1f), style = type.titleLarge)
+                TextButton(editClinic) {
+                    Glyph(R.drawable.ic_pencil, 18.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Edit")
+                }
+            }
+            Paired(
+                { LabeledValue("Clinic name", profile.name, R.drawable.ic_building_2) },
+                { LabeledValue("Dentist", profile.dentist, R.drawable.ic_user_round) },
+            )
+            LabeledValue("Phone", profile.phone, R.drawable.ic_phone)
+            LabeledValue("Address", profile.address, R.drawable.ic_map_pin)
+        }
+        Panel {
+            Text("Appearance", style = type.titleLarge)
+            Text("Clinic theme", color = colors.onSurfaceVariant, style = type.bodyMedium)
+            Options(
+                prefs.theme, ThemeMode.entries, ThemeMode::label,
+                { preferences(prefs.copy(theme = it)) },
+                icon = when (prefs.theme) {
+                    ThemeMode.SYSTEM -> R.drawable.ic_monitor_smartphone
+                    ThemeMode.LIGHT -> R.drawable.ic_sun
+                    ThemeMode.DARK -> R.drawable.ic_moon
+                },
+            )
+        }
+        Panel {
+            Text("Security", style = type.titleLarge)
+            Text(
+                "The clinic locks when you leave the app or after this much inactivity.",
+                style = type.bodyMedium, color = colors.onSurfaceVariant,
+            )
+            Options(
+                prefs.timeoutMinutes, Preferences.timeouts, { if (it == 1) "1 minute" else "$it minutes" },
+                { preferences(prefs.copy(timeoutMinutes = it)) }, icon = R.drawable.ic_timer,
+            )
+            HorizontalDivider()
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph(R.drawable.ic_fingerprint, tint = colors.primary)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Biometric unlock", style = type.titleMedium)
+                    Text(
+                        if (available) "Any strong biometric enrolled on this device can unlock the clinic."
+                        else "A supported, enrolled strong biometric is required.",
+                        style = type.bodySmall, color = colors.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = state.biometric, onCheckedChange = { biometric() },
+                    enabled = !busy && (state.biometric || available),
+                    modifier = Modifier.semantics { contentDescription = "Biometric unlock" },
+                )
+            }
+            HorizontalDivider()
+            TextButton(changePin, Modifier.fillMaxWidth()) {
+                Glyph(R.drawable.ic_key_round)
+                Spacer(Modifier.width(12.dp))
+                Text("Change PIN", Modifier.weight(1f))
+                Glyph(R.drawable.ic_chevron_right)
+            }
+            OutlinedButton(lock, Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = MaterialTheme.shapes.medium) {
+                Glyph(R.drawable.ic_lock_keyhole)
+                Spacer(Modifier.width(8.dp))
+                Text("Lock clinic")
+            }
+        }
+        Panel {
+            Text("About Tooth Data Zone", style = type.titleLarge)
+            Text("Developed by Data Zone   ·   Version ${BuildConfig.VERSION_NAME}", style = type.bodyMedium)
+            Text(
+                "All records are encrypted on this device. There is no cloud copy. Clearing app data, uninstalling or losing this device can permanently erase access.",
+                style = type.bodyMedium, color = colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+fun EditClinic(profile: Clinic, busy: Boolean, back: () -> Unit, update: (Clinic) -> Unit) {
+    var clinic by remember { mutableStateOf(profile) }
+    var tried by remember { mutableStateOf(false) }
+    ScrollPage(limit = 680.dp) {
+        PageTitle("Edit clinic", back = back)
+        Panel {
+            ClinicInputs(clinic, tried) { clinic = it }
+            PrimaryAction("Save changes", {
+                tried = true
+                if (clinic.errors().isEmpty()) update(clinic)
+            }, Modifier.fillMaxWidth(), R.drawable.ic_check, busy)
+        }
+    }
+}
+
+@Composable
+fun ChangePin(busy: Boolean, back: () -> Unit, update: (String, String) -> Unit) {
+    var current by remember { mutableStateOf("") }
+    var pin by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var tried by remember { mutableStateOf(false) }
+    val error = when {
+        current.length < 6 -> "Enter your current PIN."
+        current == pin -> "Choose a different PIN."
+        else -> pinError(pin, confirm)
+    }
+    fun submit() {
+        tried = true
+        if (error == null && !busy) update(current, pin)
+    }
+    ScrollPage(limit = 620.dp) {
+        PageTitle("Change PIN", back = back)
+        Panel {
+            Text(
+                "Choose 6 to 12 digits. Changing your PIN locks the clinic and turns off biometric unlock until you enable it again.",
+                style = type.bodyMedium, color = colors.onSurfaceVariant,
+            )
+            PinInput("Current PIN", current, { current = it })
+            PinInput("New PIN", pin, { pin = it })
+            PinInput("Confirm new PIN", confirm, { confirm = it }, if (tried) error else null, ::submit)
+            PrimaryAction("Change PIN", ::submit, Modifier.fillMaxWidth(), R.drawable.ic_key_round, busy)
+        }
+    }
+}
