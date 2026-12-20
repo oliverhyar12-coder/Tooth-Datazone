@@ -24,6 +24,7 @@ import com.datazone.tooth.domain.ThemeMode
 import com.datazone.tooth.presentation.auth.*
 import com.datazone.tooth.presentation.components.LocalTextInteraction
 import com.datazone.tooth.presentation.components.colors
+import com.datazone.tooth.presentation.components.PremiumBackground
 import com.datazone.tooth.presentation.navigation.Workspace
 import com.datazone.tooth.presentation.theme.Navy
 import com.datazone.tooth.presentation.theme.ToothTheme
@@ -103,7 +104,7 @@ fun ToothApp(session: SessionViewModel, available: Boolean, biometric: () -> Uni
     val message by session.message.collectAsStateWithLifecycle()
     var splash by remember { mutableStateOf(animate) }
     LaunchedEffect(Unit) {
-        if (splash) delay(930)
+        if (splash && android.animation.ValueAnimator.areAnimatorsEnabled()) delay(490)
         splash = false
     }
     val open = gate as? Gate.Open
@@ -115,9 +116,9 @@ fun ToothApp(session: SessionViewModel, available: Boolean, biometric: () -> Uni
             when {
                 splash || gate == Gate.Starting -> Splash()
                 open != null -> Workspace(open, session, busy, message, available, biometric)
-                else -> Welcome(
+                else -> PremiumBackground { Welcome(
                     gate, busy, message, available, session::setup, session::login, biometric, session::refresh,
-                )
+                ) }
             }
         }
     }

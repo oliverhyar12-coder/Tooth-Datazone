@@ -28,7 +28,7 @@ fun Settings(
     val profile = state.clinic
     val prefs = state.preferences
     ScrollPage {
-        PageTitle("Settings", "Manage this clinic and device")
+        GlassTopBar("Settings", "Manage this clinic and device")
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Clinic information", Modifier.weight(1f), style = type.titleLarge)
@@ -114,7 +114,7 @@ fun EditClinic(profile: Clinic, busy: Boolean, back: () -> Unit, update: (Clinic
     var clinic by remember { mutableStateOf(profile) }
     var tried by remember { mutableStateOf(false) }
     ScrollPage(limit = 680.dp) {
-        PageTitle("Edit clinic", back = back)
+        GlassTopBar("Edit clinic", back = back)
         Panel {
             ClinicInputs(clinic, tried) { clinic = it }
             PrimaryAction("Save changes", {
@@ -141,7 +141,7 @@ fun ChangePin(busy: Boolean, back: () -> Unit, update: (String, String) -> Unit)
         if (error == null && !busy) update(current, pin)
     }
     ScrollPage(limit = 620.dp) {
-        PageTitle("Change PIN", back = back)
+        GlassTopBar("Change PIN", back = back)
         Panel {
             Text(
                 "Choose 6 to 12 digits. Changing your PIN locks the clinic and turns off biometric unlock until you enable it again.",

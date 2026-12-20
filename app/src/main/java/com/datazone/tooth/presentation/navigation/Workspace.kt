@@ -3,6 +3,11 @@ package com.datazone.tooth.presentation.navigation
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -97,71 +102,110 @@ fun Workspace(
                 session.dismissMessage()
             }
         }
+        AdaptiveScaffold(open.clinic.name, section, editing, ::go, session::lock, snackbar) { padding ->
+            NavHost(
+                nav, Section.HOME.route, Modifier.fillMaxSize().padding(padding),
+                enterTransition = { fadeIn(tween(160)) + slideInHorizontally(tween(180)) { it / 32 } },
+                exitTransition = { fadeOut(tween(110)) },
+                popEnterTransition = { fadeIn(tween(150)) },
+            ) {
+                composable(Section.HOME.route) {
+                    Dashboard(open.clinic, patients, ::add, ::details) { archived ->
+                        patients.filter(PatientQuery(order = patients.query.value.order, archived = archived))
+                        go(Section.PATIENTS)
+                    }
+                }
+                composable(Section.PATIENTS.route) {
+                    PatientDirectory(patients, ::add, ::edit) { id, exam ->
+                        patients.select(id)
+                        nav.navigate("patients/$id/$exam/chart") { launchSingleTop = true }
+                    }
+                }
+                composable(
+                    "patients/{id}/{exam}/chart",
+                    listOf(navArgument("id") { type = NavType.LongType }, navArgument("exam") { type = NavType.LongType }),
+                ) { destination ->
+                    val args = checkNotNull(destination.arguments)
+                    val exam = args.getLong("exam")
+                    val chart = viewModel {
+                        DentalViewModel(args.getLong("id"), open.patients, open.dental, exam.takeIf { it > 0 })
+                    }
+                    DentalWorkspace(chart, startNew = exam < 0, back = ::back)
+                }
+                composable("patients/add") {
+                    PatientEditor(null, ProfileSection.OVERVIEW, patients, ::back, ::details)
+                }
+                composable(
+                    "patients/{id}/{part}/edit",
+                    listOf(navArgument("id") { type = NavType.LongType }, navArgument("part") { type = NavType.StringType }),
+                ) { destination ->
+                    val args = checkNotNull(destination.arguments)
+                    val part = ProfileSection.valueOf(checkNotNull(args.getString("part")))
+                    PatientEditor(args.getLong("id"), part, patients, ::back, ::details)
+                }
+                composable(Section.SETTINGS.route) {
+                    Settings(
+                        open, available, busy, { nav.navigate("settings/edit") },
+                        { nav.navigate("settings/pin") },
+                        { if (open.biometric) session.disableBiometric() else biometric() },
+                        session::updatePreferences, session::lock,
+                    )
+                }
+                composable("settings/edit") {
+                    EditClinic(open.clinic, busy, ::back) { session.updateClinic(it, ::back) }
+                }
+                composable("settings/pin") { ChangePin(busy, ::back, session::changePin) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdaptiveScaffold(
+    clinic: String, section: Section, editing: Boolean, go: (Section) -> Unit, lock: () -> Unit,
+    snackbar: SnackbarHostState, content: @Composable (PaddingValues) -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    val choose: (Section) -> Unit = {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        go(it)
+    }
+    PremiumBackground {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val tablet = maxWidth >= 600.dp
+            val tablet = maxWidth >= 600.dp || (maxHeight < 450.dp && maxWidth >= 510.dp)
             val compact = maxWidth < 960.dp || (section == Section.PATIENTS && maxWidth < 1200.dp)
             Row(Modifier.fillMaxSize()) {
-                if (tablet && !editing) {
-                    Sidebar(open.clinic.name, compact, section, ::go, session::lock)
-                }
+                if (tablet && !editing) GlassSidebar(clinic, compact, section, choose, lock)
                 Scaffold(
                     modifier = Modifier.weight(1f), contentWindowInsets = WindowInsets(0),
+                    containerColor = Color.Transparent, contentColor = colors.onBackground,
                     snackbarHost = { SnackbarHost(snackbar) },
-                    bottomBar = { if (!tablet && !editing) PhoneBar(section, ::go) },
-                ) { padding ->
-                    NavHost(
-                        nav, Section.HOME.route, Modifier.fillMaxSize().padding(padding),
-                        enterTransition = { fadeIn(tween(160)) + slideInHorizontally(tween(180)) { it / 32 } },
-                        exitTransition = { fadeOut(tween(110)) },
-                        popEnterTransition = { fadeIn(tween(150)) },
-                    ) {
-                        composable(Section.HOME.route) {
-                            Dashboard(open.clinic, patients, ::add, ::details) { archived ->
-                                patients.filter(PatientQuery(order = patients.query.value.order, archived = archived))
-                                go(Section.PATIENTS)
-                            }
-                        }
-                        composable(Section.PATIENTS.route) {
-                            PatientDirectory(patients, ::add, ::edit) { id, exam ->
-                                patients.select(id)
-                                nav.navigate("patients/$id/$exam/chart") { launchSingleTop = true }
-                            }
-                        }
-                        composable(
-                            "patients/{id}/{exam}/chart",
-                            listOf(navArgument("id") { type = NavType.LongType }, navArgument("exam") { type = NavType.LongType }),
-                        ) { destination ->
-                            val args = checkNotNull(destination.arguments)
-                            val exam = args.getLong("exam")
-                            val chart = viewModel {
-                                DentalViewModel(args.getLong("id"), open.patients, open.dental, exam.takeIf { it > 0 })
-                            }
-                            DentalWorkspace(chart, startNew = exam < 0, back = ::back)
-                        }
-                        composable("patients/add") {
-                            PatientEditor(null, ProfileSection.OVERVIEW, patients, ::back, ::details)
-                        }
-                        composable(
-                            "patients/{id}/{part}/edit",
-                            listOf(navArgument("id") { type = NavType.LongType }, navArgument("part") { type = NavType.StringType }),
-                        ) { destination ->
-                            val args = checkNotNull(destination.arguments)
-                            val part = ProfileSection.valueOf(checkNotNull(args.getString("part")))
-                            PatientEditor(args.getLong("id"), part, patients, ::back, ::details)
-                        }
-                        composable(Section.SETTINGS.route) {
-                            Settings(
-                                open, available, busy, { nav.navigate("settings/edit") },
-                                { nav.navigate("settings/pin") },
-                                { if (open.biometric) session.disableBiometric() else biometric() },
-                                session::updatePreferences, session::lock,
-                            )
-                        }
-                        composable("settings/edit") {
-                            EditClinic(open.clinic, busy, ::back) { session.updateClinic(it, ::back) }
-                        }
-                        composable("settings/pin") { ChangePin(busy, ::back, session::changePin) }
-                    }
+                    bottomBar = { if (!tablet && !editing) GlassNavigationBar(section, choose) },
+                    content = content,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassNavigationBar(selected: Section, go: (Section) -> Unit) {
+    Surface(
+        Modifier.padding(horizontal = 10.dp, vertical = 8.dp).fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge, color = colors.surface.copy(.88f),
+        shadowElevation = 8.dp, border = BorderStroke(1.dp, Color.White.copy(if (darkGlass) .18f else .86f)),
+    ) {
+        Row(Modifier.padding(5.dp)) {
+            Section.entries.forEach { item ->
+                val active = selected == item
+                val tint by animateColorAsState(if (active) colors.primary else colors.onSurfaceVariant, label = "tab")
+                val bg by animateColorAsState(if (active) colors.primaryContainer else Color.Transparent, label = "tab surface")
+                Column(Modifier.weight(1f).clip(MaterialTheme.shapes.large).background(bg)
+                    .selectable(active, role = Role.Tab) { go(item) }.heightIn(min = 58.dp).padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Glyph(item.icon, 21.dp, tint)
+                    Text(if (item == Section.HOME) "Home" else item.label, color = tint,
+                        style = type.labelMedium.copy(fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -169,27 +213,14 @@ fun Workspace(
 }
 
 @Composable
-private fun PhoneBar(selected: Section, go: (Section) -> Unit) {
-    NavigationBar(containerColor = colors.surface, windowInsets = WindowInsets(0)) {
-        Section.entries.forEach {
-            NavigationBarItem(
-                selected == it, { go(it) }, icon = { Glyph(it.icon) }, label = { Text(it.label) },
-                colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = colors.primaryContainer, selectedIconColor = colors.onPrimaryContainer,
-                    selectedTextColor = colors.primary,
-                ),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Sidebar(
+private fun GlassSidebar(
     clinic: String, compact: Boolean, selected: Section, go: (Section) -> Unit, lock: () -> Unit,
 ) {
     Column(
-        Modifier.width(if (compact) 84.dp else 248.dp).fillMaxHeight().background(Navy)
-            .padding(horizontal = if (compact) 10.dp else 16.dp, vertical = 20.dp),
+        Modifier.width(if (compact) 82.dp else 224.dp).fillMaxHeight().padding(start = 8.dp, top = 10.dp, bottom = 10.dp)
+            .clip(MaterialTheme.shapes.extraLarge)
+            .background(Brush.linearGradient(listOf(Color(0xFF123750), Navy, Color(0xFF0B3946))))
+            .padding(horizontal = if (compact) 6.dp else 14.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
@@ -209,7 +240,7 @@ private fun Sidebar(
                 val tint by animateColorAsState(if (active) Sea else Mist, label = "Section color")
                 Row(
                     Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-                        .background(if (active) Sea.copy(alpha = .13f) else Color.Transparent)
+                        .background(if (active) Sea.copy(alpha = .18f) else Color.Transparent)
                         .selectable(active, role = Role.Tab) { go(item) }
                         .heightIn(min = 56.dp).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,

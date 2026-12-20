@@ -27,47 +27,8 @@ import com.datazone.tooth.presentation.components.*
 import java.time.LocalDate
 
 @Composable
-internal fun ClinicalDialog(
-    title: String, dismiss: () -> Unit, action: String? = null, busy: Boolean = false,
-    error: String? = null, confirm: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
-) {
-    Dialog(
-        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn, usePlatformDefaultWidth = false),
-        onDismissRequest = { if (!busy) dismiss() },
-    ) {
-        val focus = LocalFocusManager.current
-        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(12.dp), contentAlignment = Alignment.Center) {
-            Surface(
-                Modifier.widthIn(max = 540.dp).fillMaxWidth(),
-                color = colors.surface, shape = MaterialTheme.shapes.extraLarge,
-            ) {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(title, style = type.titleLarge, modifier = Modifier.padding(top = 4.dp))
-                    Column(
-                        Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(13.dp), content = content,
-                    )
-                    if (error != null) ErrorLine(error) else HorizontalDivider()
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(dismiss, enabled = !busy) { Text(if (action == null) "Close" else "Cancel") }
-                        if (action != null) {
-                            Spacer(Modifier.width(10.dp))
-                            Button({ focus.clearFocus(); confirm() }, enabled = !busy, shape = MaterialTheme.shapes.medium) {
-                                Text(if (busy) "Saving…" else action)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun DiscardConfirmation(stay: () -> Unit, leave: () -> Unit) {
-    ClinicalDialog("Discard unsaved changes?", stay, "Discard", confirm = leave) {
+    GlassDialog("Discard unsaved changes?", stay, "Discard", confirm = leave) {
         Text("Your unsaved chart changes will be lost. Saved examination history will be kept.")
     }
 }
@@ -84,7 +45,7 @@ internal fun NewExamDialog(patient: Patient, vm: DentalViewModel, state: DentalS
     fun dismiss() {
         if (mode != null || date != initial || note.isNotEmpty()) discard = true else close()
     }
-    ClinicalDialog("New examination", ::dismiss, "Create exam", state.busy, error = error ?: state.error, confirm = {
+    GlassDialog("New examination", ::dismiss, "Create exam", state.busy, error = error ?: state.error, confirm = {
         val value = runCatching { LocalDate.parse(date.trim()) }.getOrNull()
         error = when {
             value == null -> "Enter a real date in YYYY-MM-DD format."
@@ -95,7 +56,7 @@ internal fun NewExamDialog(patient: Patient, vm: DentalViewModel, state: DentalS
         if (value != null && error == null) vm.create(value, checkNotNull(mode), note, close)
     }) {
         Text(patient.info.name + "  ·  " + patientNumber(patient.id), style = type.titleMedium)
-        Input("Examination date", date, { date = it }, keyboard = KeyboardType.Ascii, hint = "YYYY-MM-DD",
+        GlassTextField("Examination date", date, { date = it }, keyboard = KeyboardType.Ascii, hint = "YYYY-MM-DD",
             trailing = {
                 IconButton({ calendar = true }) { Glyph(R.drawable.ic_calendar_days, description = "Choose examination date") }
             })
@@ -115,7 +76,7 @@ internal fun NewExamDialog(patient: Patient, vm: DentalViewModel, state: DentalS
             }
         }
         Text("Each chart starts unassessed. Earlier exams stay in history.", style = type.bodyMedium)
-        Input("Examination note (optional)", note, { note = it }, lines = 2)
+        GlassTextField("Examination note (optional)", note, { note = it }, lines = 2)
     }
     if (calendar) ClinicalDatePicker(date, { calendar = false }) { date = it; calendar = false }
     if (discard) DiscardConfirmation({ discard = false }, close)
@@ -157,7 +118,7 @@ internal fun FindingDialog(target: FormTarget, vm: DentalViewModel, close: () ->
         target.ids.size > 1 -> "Apply to ${target.ids.size} teeth"
         else -> "Apply finding"
     }
-    ClinicalDialog(title, ::dismiss, action, error = error, confirm = {
+    GlassDialog(title, ::dismiss, action, error = error, confirm = {
         val next = if (invalidate) null else value()
         error = if (!invalidate && next == null) "Select a condition." else {
             vm.apply(target.chart, target.ids, original, target.kind, next, reason)
@@ -190,10 +151,10 @@ internal fun FindingDialog(target: FormTarget, vm: DentalViewModel, close: () ->
                 Spacer(Modifier.width(12.dp))
                 Text("Flag for clinical attention")
             }
-            Input("Clinical notes", notes, { notes = it }, lines = 3)
+            GlassTextField("Clinical notes", notes, { notes = it }, lines = 3)
         }
         if (!removal && target.kind in setOf(ChangeKind.CORRECT, ChangeKind.INVALIDATE)) {
-            Input("Reason for change", reason, { reason = it }, lines = 2)
+            GlassTextField("Reason for change", reason, { reason = it }, lines = 2)
         }
     }
     if (discard) DiscardConfirmation({ discard = false }, close)
@@ -209,7 +170,7 @@ internal fun ConditionBadge(condition: Condition) {
 
 @Composable
 internal fun LegendDialog(close: () -> Unit) {
-    ClinicalDialog("Chart legend", close) {
+    GlassDialog("Chart legend", close) {
         Text("Plain teeth are unassessed. Codes identify findings. A plus after a code indicates more findings. A red ! marks a dentist’s attention flag. A check mark indicates at least one completed procedure.")
         Text("Select a tooth for surface codes, notes and the status of each entry. Observed findings and completed procedures are labelled separately.")
         Condition.entries.forEach { condition ->

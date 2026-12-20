@@ -39,7 +39,7 @@ fun PatientRecord(
         is Load.Ready -> {
             val patient = result.value
             if (patient == null) {
-                EmptyPanel("Record unavailable", "Select another patient or refresh the register.")
+                EmptyState("Record unavailable", "Select another patient or refresh the register.")
                 return
             }
             val action = if (patient.archived) "Restore" else "Archive"

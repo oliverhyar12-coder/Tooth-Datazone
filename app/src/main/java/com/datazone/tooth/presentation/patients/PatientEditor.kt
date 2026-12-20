@@ -39,7 +39,7 @@ fun PatientEditor(
         is Load.Ready -> {
             val original = result.value
             if (id != null && (original == null || original.archived)) {
-                EmptyPanel("Record unavailable", "Only active patients can be edited.",
+                EmptyState("Record unavailable", "Only active patients can be edited.",
                     R.drawable.ic_archive, "Back to patients", back)
                 return
             }
@@ -72,7 +72,7 @@ private fun Editor(
     }
     BackHandler { leave() }
     ScrollPage(limit = 860.dp) {
-        PageTitle(
+        GlassTopBar(
             when {
                 patient == null -> "Add patient"
                 part == ProfileSection.MEDICAL -> "Edit medical history"
@@ -88,11 +88,11 @@ private fun Editor(
                 Text("Personal details", style = type.titleLarge)
                 Text("Full name, date of birth and phone number are required.", style = type.bodyMedium,
                     color = colors.onSurfaceVariant)
-                Input("Full name", info.name, { info = info.copy(name = it) },
+                GlassTextField("Full name", info.name, { info = info.copy(name = it) },
                     icon = R.drawable.ic_user_round, error = errors[Field.NAME])
                 Paired(
                     {
-                        Input("Date of birth", info.birthDate, { info = info.copy(birthDate = it) },
+                        GlassTextField("Date of birth", info.birthDate, { info = info.copy(birthDate = it) },
                             keyboard = KeyboardType.Ascii, error = errors[Field.DOB], hint = "YYYY-MM-DD",
                             trailing = {
                                 IconButton({ datePicker = true }) {
@@ -109,17 +109,17 @@ private fun Editor(
                 )
                 Paired(
                     {
-                        Input("Phone number", info.phone, { info = info.copy(phone = it) },
+                        GlassTextField("Phone number", info.phone, { info = info.copy(phone = it) },
                             icon = R.drawable.ic_phone, keyboard = KeyboardType.Phone, error = errors[Field.PHONE])
                     },
                     {
-                        Input("Email address", info.email, { info = info.copy(email = it) },
+                        GlassTextField("Email address", info.email, { info = info.copy(email = it) },
                             icon = R.drawable.ic_mail, keyboard = KeyboardType.Email, error = errors[Field.EMAIL])
                     },
                 )
-                Input("Residential address", info.address, { info = info.copy(address = it) },
+                GlassTextField("Residential address", info.address, { info = info.copy(address = it) },
                     icon = R.drawable.ic_map_pin, error = errors[Field.ADDRESS], lines = 2)
-                Input("Emergency contact", info.emergencyContact, { info = info.copy(emergencyContact = it) },
+                GlassTextField("Emergency contact", info.emergencyContact, { info = info.copy(emergencyContact = it) },
                     icon = R.drawable.ic_contact_round, error = errors[Field.EMERGENCY])
             }
             if (!includeMedical || !includeNotes) Paired(
@@ -138,7 +138,7 @@ private fun Editor(
         if (includeMedical) MedicalInputs(info, errors) { info = it }
         if (includeNotes) Panel {
             Text("Clinical notes", style = type.titleLarge)
-            Input("General clinical notes", info.notes, { info = info.copy(notes = it) },
+            GlassTextField("General clinical notes", info.notes, { info = info.copy(notes = it) },
                 error = errors[Field.NOTES], lines = 6)
         }
         if (errors.isNotEmpty()) ErrorLine("Check the highlighted patient details above.")
@@ -185,15 +185,15 @@ private fun MedicalInputs(info: PatientInfo, errors: Map<Field, String>, update:
             Options(info.bloodType, BloodType.entries, BloodType::label,
                 { update(info.copy(bloodType = it)) }, icon = R.drawable.ic_droplet)
         }
-        Input("Allergies", info.allergies, { update(info.copy(allergies = it)) },
+        GlassTextField("Allergies", info.allergies, { update(info.copy(allergies = it)) },
             error = errors[Field.ALLERGIES], lines = 2)
-        Input("Chronic diseases", info.chronicDiseases, { update(info.copy(chronicDiseases = it)) },
+        GlassTextField("Chronic diseases", info.chronicDiseases, { update(info.copy(chronicDiseases = it)) },
             error = errors[Field.CHRONIC], lines = 2)
-        Input("Current medications", info.medications, { update(info.copy(medications = it)) },
+        GlassTextField("Current medications", info.medications, { update(info.copy(medications = it)) },
             error = errors[Field.MEDICATIONS], lines = 2)
-        Input("Previous surgeries", info.surgeries, { update(info.copy(surgeries = it)) },
+        GlassTextField("Previous surgeries", info.surgeries, { update(info.copy(surgeries = it)) },
             error = errors[Field.SURGERIES], lines = 2)
-        Input("Additional history", info.medicalHistory, { update(info.copy(medicalHistory = it)) },
+        GlassTextField("Additional history", info.medicalHistory, { update(info.copy(medicalHistory = it)) },
             error = errors[Field.HISTORY], lines = 3)
     }
 }

@@ -63,7 +63,7 @@ fun PatientDirectory(
                         Loading()
                     } else {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            EmptyPanel("No patient selected", "Select a record to review the patient profile.")
+                            EmptyState("No patient selected", "Select a record to review the patient profile.")
                         }
                     }
                 }
@@ -87,7 +87,7 @@ private fun Register(
                     Text("Patients", Modifier.weight(1f), style = type.headlineSmall)
                     PrimaryAction("Add patient", add, icon = R.drawable.ic_plus)
                 }
-                Input(
+                GlassTextField(
                     "Name, ID, phone or email", filter.text,
                     { vm.filter(filter.copy(text = it.take(254))) }, icon = R.drawable.ic_search,
                     trailing = if (filter.text.isBlank()) null else ({
@@ -122,12 +122,12 @@ private fun Register(
                 val rows = result.value
                 if (rows.isEmpty()) item {
                     when {
-                        filter.text.isNotBlank() -> EmptyPanel(
+                        filter.text.isNotBlank() -> EmptyState(
                             "No matching patients", "Check the spelling or switch between active and archived records.",
                             R.drawable.ic_search, "Clear search", { vm.filter(filter.copy(text = "")) },
                         )
-                        filter.archived -> EmptyPanel("Archive is empty", "Archived patients will appear here.", R.drawable.ic_archive)
-                        else -> EmptyPanel("No active patients", "Use Add patient to create your first record.")
+                        filter.archived -> EmptyState("Archive is empty", "Archived patients will appear here.", R.drawable.ic_archive)
+                        else -> EmptyState("No active patients", "Use Add patient to create your first record.")
                     }
                 }
                 items(rows.take(filter.limit), key = { it.id }) { row ->

@@ -63,19 +63,7 @@ fun PrimaryAction(
     busy: Boolean = false,
     enabled: Boolean = true,
 ) {
-    Button(
-        onClick = onClick, enabled = enabled && !busy, modifier = modifier.heightIn(min = 52.dp),
-        shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-    ) {
-        if (busy) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
-            Spacer(Modifier.width(10.dp))
-        } else if (icon != null) {
-            Glyph(icon, 20.dp)
-            Spacer(Modifier.width(10.dp))
-        }
-        Text(label, style = type.labelLarge, textAlign = TextAlign.Center)
-    }
+    GlassButton(label, onClick, modifier, icon, busy, enabled)
 }
 
 @Composable
@@ -84,12 +72,7 @@ fun Panel(
     padding: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant),
-    ) {
-        Column(Modifier.padding(padding), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
-    }
+    GlassCard(modifier, padding, content)
 }
 
 @Composable
@@ -107,7 +90,7 @@ fun OfflineBadge(onNavy: Boolean = false) {
 }
 
 @Composable
-fun PageTitle(title: String, subtitle: String? = null, back: (() -> Unit)? = null) {
+fun GlassTopBar(title: String, subtitle: String? = null, back: (() -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (back != null) {
             IconButton(onClick = back) { Glyph(R.drawable.ic_arrow_left, description = "Back") }
@@ -147,7 +130,7 @@ fun ErrorLine(text: String) {
 }
 
 @Composable
-fun EmptyPanel(
+fun EmptyState(
     title: String, detail: String, icon: Int = R.drawable.ic_book_user,
     action: String? = null, onClick: () -> Unit = {},
 ) {
@@ -163,14 +146,10 @@ fun EmptyPanel(
 }
 
 @Composable
-fun Loading() {
-    Box(Modifier.fillMaxWidth().padding(42.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp)
-    }
-}
+fun Loading() = LoadingSkeleton()
 
 @Composable
-fun ReadError(retry: () -> Unit) = EmptyPanel(
+fun ReadError(retry: () -> Unit) = EmptyState(
     "Couldn’t load records", "Check local storage and try again.",
     R.drawable.ic_shield_alert, "Try again", retry,
 )

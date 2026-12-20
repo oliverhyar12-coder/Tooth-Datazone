@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -34,7 +35,7 @@ import kotlinx.coroutines.delay
 fun Splash() {
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) { reveal.animateTo(1f, tween(520)) }
-    Box(Modifier.fillMaxSize().background(Navy), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Navy, Color(0xFF075668)))), contentAlignment = Alignment.Center) {
         Column(
             Modifier.graphicsLayer {
                 alpha = reveal.value
@@ -55,7 +56,7 @@ fun Splash() {
 
 @Composable
 private fun WelcomePanel(setup: Boolean) {
-    Box(Modifier.fillMaxSize().background(Navy)) {
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Navy, Color(0xFF075668))))) {
         Canvas(Modifier.fillMaxSize().clipToBounds()) {
             val center = Offset(size.width * 1.12f, size.height * .06f)
             repeat(7) {
@@ -113,7 +114,7 @@ fun Welcome(
                         when (gate) {
                             Gate.Setup -> Setup(busy, message, onSetup)
                             is Gate.Locked -> Lock(gate, busy, message, biometricAvailable, onLogin, biometric)
-                            else -> EmptyPanel(
+                            else -> EmptyState(
                                 "Clinic storage unavailable",
                                 "Device keys or local files are unavailable. Keep the app installed and contact support.",
                                 R.drawable.ic_shield_alert, "Try again", retry,
@@ -146,7 +147,7 @@ private fun Setup(busy: Boolean, message: String?, onSetup: (Clinic, String) -> 
     HorizontalDivider()
     Text("Protect your records", style = type.titleMedium)
     Text(
-        "Choose 6 to 12 digits. Keep your PIN safe. There is no online reset or backup.",
+        "Choose 6 to 12 digits. Keep your PIN safe. Set up an encrypted backup in Settings.",
         style = type.bodyMedium, color = colors.onSurfaceVariant,
     )
     PinInput("Create PIN", pin, { pin = it })

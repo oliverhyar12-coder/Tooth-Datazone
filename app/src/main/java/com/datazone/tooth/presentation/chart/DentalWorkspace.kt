@@ -54,7 +54,7 @@ fun DentalWorkspace(vm: DentalViewModel, startNew: Boolean, back: () -> Unit) {
         when {
             state.records == Load.Failed -> ReadError(vm::retry)
             data == null -> Loading()
-            state.chart == null -> EmptyPanel(
+            state.chart == null -> EmptyState(
                 "No examinations yet", "Start an examination to record findings for this patient.",
                 R.drawable.ic_stethoscope, if (data.patient.archived) null else "New exam", ::newExam,
             )
@@ -113,13 +113,13 @@ fun DentalWorkspace(vm: DentalViewModel, startNew: Boolean, back: () -> Unit) {
     form?.let { FindingDialog(it, vm) { form = null } }
     when (tool) {
         Tool.CREATE -> if (!data.patient.archived) NewExamDialog(data.patient, vm, state, ::closeTool)
-        Tool.HISTORY -> ClinicalDialog("Examination history", ::closeTool) {
+        Tool.HISTORY -> GlassDialog("Examination history", ::closeTool) {
             ExamList(data, ::navigate)
         }
         Tool.LEGEND -> LegendDialog(::closeTool)
         Tool.PICK -> ToothPicker(state, vm, ::closeTool)
         Tool.SAVE -> state.draft?.let { draft ->
-            ClinicalDialog("Save chart changes?", ::closeTool, "Save changes", confirm = {
+            GlassDialog("Save chart changes?", ::closeTool, "Save changes", confirm = {
                 tool = null
                 vm.save()
             }) {
@@ -254,7 +254,7 @@ private fun ColumnScope.ExamList(data: Workstation, navigate: (Long, Long?) -> U
 @Composable
 private fun ToothPicker(state: DentalState, vm: DentalViewModel, close: () -> Unit) {
     val chart = state.chart ?: return
-    ClinicalDialog("Select by FDI", close) {
+    GlassDialog("Select by FDI", close) {
         val mode = state.data?.comparison?.let {
             if (it.exam.dentition != chart.exam.dentition) Dentition.MIXED else chart.exam.dentition
         } ?: chart.exam.dentition

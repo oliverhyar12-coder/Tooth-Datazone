@@ -23,7 +23,7 @@ import com.datazone.tooth.domain.errors
 val LocalTextInteraction = staticCompositionLocalOf<() -> Unit> { {} }
 
 @Composable
-fun Input(
+fun GlassTextField(
     label: String,
     value: String,
     onChange: (String) -> Unit,
@@ -44,6 +44,11 @@ fun Input(
             if (!password || (it.length <= 12 && it.digits() == it)) onChange(it)
         },
         label = { Text(label) }, modifier = modifier.fillMaxWidth(),
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = colors.surface.copy(.48f),
+            focusedContainerColor = colors.surface.copy(.9f),
+            unfocusedBorderColor = colors.outline.copy(.65f),
+        ),
         singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else 8,
         isError = error != null, shape = MaterialTheme.shapes.medium,
         leadingIcon = icon?.let { { Glyph(it, 19.dp) } },
@@ -72,7 +77,7 @@ fun Input(
 fun PinInput(
     label: String, value: String, change: (String) -> Unit,
     error: String? = null, done: (() -> Unit)? = null,
-) = Input(
+) = GlassTextField(
     label, value, change, icon = R.drawable.ic_lock_keyhole, error = error,
     keyboard = KeyboardType.NumberPassword, done = done,
 )
@@ -80,13 +85,13 @@ fun PinInput(
 @Composable
 fun ClinicInputs(clinic: Clinic, tried: Boolean, update: (Clinic) -> Unit) {
     val errors = if (tried) clinic.errors() else emptyMap()
-    Input("Clinic name", clinic.name, { update(clinic.copy(name = it)) },
+    GlassTextField("Clinic name", clinic.name, { update(clinic.copy(name = it)) },
         icon = R.drawable.ic_building_2, error = errors[Field.NAME])
-    Input("Dentist’s full name", clinic.dentist, { update(clinic.copy(dentist = it)) },
+    GlassTextField("Dentist’s full name", clinic.dentist, { update(clinic.copy(dentist = it)) },
         icon = R.drawable.ic_user_round, error = errors[Field.DENTIST])
-    Input("Clinic phone number", clinic.phone, { update(clinic.copy(phone = it)) },
+    GlassTextField("Clinic phone number", clinic.phone, { update(clinic.copy(phone = it)) },
         icon = R.drawable.ic_phone, keyboard = KeyboardType.Phone, error = errors[Field.PHONE])
-    Input("Clinic address", clinic.address, { update(clinic.copy(address = it)) },
+    GlassTextField("Clinic address", clinic.address, { update(clinic.copy(address = it)) },
         icon = R.drawable.ic_map_pin, error = errors[Field.ADDRESS], lines = 2)
 }
 

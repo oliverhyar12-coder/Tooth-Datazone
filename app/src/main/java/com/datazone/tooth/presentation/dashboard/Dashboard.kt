@@ -71,7 +71,7 @@ fun Dashboard(
                     Column {
                         HorizontalDivider()
                         if (data.recent.isEmpty()) {
-                            EmptyPanel("Your register is empty", "Add your first patient to see their record here.")
+                            EmptyState("Your register is empty", "Add your first patient to see their record here.")
                         }
                         data.recent.forEachIndexed { index, row ->
                             if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 20.dp))

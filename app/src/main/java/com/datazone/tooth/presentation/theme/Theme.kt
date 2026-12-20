@@ -14,13 +14,13 @@ import androidx.compose.ui.unit.sp
 import com.datazone.tooth.R
 import com.datazone.tooth.domain.ThemeMode
 
-val Navy = Color(0xFF0B253B)
+val Navy = Color(0xFF091F36)
 val Sea = Color(0xFF63E3CF)
 val Mist = Color(0xFFBAD0DE)
 
 private val Day = lightColorScheme(
-    primary = Color(0xFF006D64), onPrimary = Color.White,
-    primaryContainer = Color(0xFFD8F5EF), onPrimaryContainer = Color(0xFF00534B),
+    primary = Color(0xFF006B70), onPrimary = Color.White,
+    primaryContainer = Color(0xFFCFF4EE), onPrimaryContainer = Color(0xFF00534B),
     secondary = Color(0xFF346078), secondaryContainer = Color(0xFFE4EFF7),
     onSecondaryContainer = Navy,
     surface = Color.White, onSurface = Navy, background = Color(0xFFF3F7FA), onBackground = Navy,
@@ -36,10 +36,10 @@ private val Night = darkColorScheme(
     primary = Sea, onPrimary = Color(0xFF003932),
     primaryContainer = Color(0xFF123F42), onPrimaryContainer = Color(0xFFA5F4E8),
     secondary = Mist, secondaryContainer = Color(0xFF21425A), onSecondaryContainer = Color.White,
-    surface = Color(0xFF122A3C), onSurface = Color(0xFFEAF3F9),
+    surface = Color(0xFF122C42), onSurface = Color(0xFFEAF3F9),
     background = Color(0xFF091B2A), onBackground = Color(0xFFEAF3F9),
     surfaceVariant = Color(0xFF203B50), onSurfaceVariant = Color(0xFFB0C6D4),
-    surfaceContainer = Color(0xFF122A3C), surfaceContainerHigh = Color(0xFF193448),
+    surfaceContainer = Color(0xFF122C42), surfaceContainerHigh = Color(0xFF193448),
     surfaceContainerLow = Color(0xFF112536), surfaceContainerLowest = Color(0xFF0B1D2D),
     surfaceContainerHighest = Color(0xFF224057),
     outlineVariant = Color(0xFF2A465A), outline = Color(0xFF8DA5B7),
@@ -69,8 +69,8 @@ fun ToothTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Un
         colorScheme = if (dark) Night else Day,
         typography = Type,
         shapes = Shapes(
-            small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(14.dp),
-            large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(26.dp),
+            small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(17.dp),
+            large = RoundedCornerShape(23.dp), extraLarge = RoundedCornerShape(29.dp),
         ),
         content = content,
     )
