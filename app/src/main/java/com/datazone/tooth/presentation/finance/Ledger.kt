@@ -1,12 +1,18 @@
 package com.datazone.tooth.presentation.finance
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.datazone.tooth.R
@@ -18,20 +24,14 @@ import com.datazone.tooth.domain.*
 import com.datazone.tooth.domain.finance.*
 import com.datazone.tooth.presentation.components.*
 import java.time.LocalDate
-import java.time.LocalTime
-import kotlinx.coroutines.flow.flow
-import android.graphics.BitmapFactory
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 
 private enum class Tab(val label: String) { ACTIVITY("Activity"), BALANCES("Balances"), REPEAT("Recurring"), REPORTS("Reports") }
 
 @Composable
-fun Finance(viewPatient: (Long) -> Unit) {
+fun Finance(viewPatient: (Long, Boolean) -> Unit) {
     val vm = LocalFinance.current
     val clock by vm.clock.collectAsStateWithLifecycle()
     var tab by remember { mutableStateOf(Tab.ACTIVITY) }
@@ -47,8 +47,18 @@ fun Finance(viewPatient: (Long) -> Unit) {
                         GlassButton(kind.label, { vm.show(Sheet.Editor(kind)) }, icon = R.drawable.ic_plus)
                     }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Tab.entries.forEach { it -> FilterChip(tab == it, { tab = it }, { Text(it.label) }) }
+                Row(Modifier.widthIn(max = 570.dp).fillMaxWidth().clip(MaterialTheme.shapes.large)
+                    .background(colors.surface.copy(.68f)).padding(4.dp)) {
+                    Tab.entries.forEach { page ->
+                        val active = tab == page
+                        Box(Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
+                            .background(if (active) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                            .selectable(active) { tab = page }.heightIn(min = 48.dp),
+                            contentAlignment = Alignment.Center) {
+                            Text(page.label, style = type.labelMedium,
+                                color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant)
+                        }
+                    }
                 }
                 when (tab) {
                     Tab.ACTIVITY -> ActivityList(currency)
@@ -59,8 +69,8 @@ fun Finance(viewPatient: (Long) -> Unit) {
                             AmountLine("Outstanding", currency.format(debts.fold(0L) { a, d -> Math.addExact(a, d.due) }))
                             if (debts.isEmpty()) EmptyState("All settled", "Open invoices will appear here.", R.drawable.ic_check)
                             debts.forEach { debt ->
-                                TextButton({ viewPatient(debt.patientId) }, Modifier.fillMaxWidth()) {
-                                    Text(debt.name + " · " + patientNumber(debt.patientId), Modifier.weight(1f))
+                                TextButton({ viewPatient(debt.patientId, debt.archived) }, Modifier.fillMaxWidth()) {
+                                    Text(debt.name + " · " + patientNumber(debt.patientId) + if (debt.archived) " · Archived" else "", Modifier.weight(1f))
                                     Text(currency.format(debt.due))
                                     Glyph(R.drawable.ic_chevron_right)
                                 }
@@ -77,7 +87,6 @@ fun Finance(viewPatient: (Long) -> Unit) {
 private fun ActivityList(currency: Tender) {
     val vm = LocalFinance.current
     var filter by remember(currency) { mutableStateOf(LedgerFilter(currency)) }
-    var showDate by remember { mutableStateOf(false) }
     var size by remember(filter) { mutableIntStateOf(40) }
     GlassCard {
         GlassTextField("Search transactions", filter.search, { filter = filter.copy(search = it) }, icon = R.drawable.ic_search)
@@ -94,13 +103,13 @@ private fun ActivityList(currency: Tender) {
                 { filter = filter.copy(category = it) })
         }
         FlowRow(verticalArrangement = Arrangement.Center) {
-            if (!showDate) TextButton({ showDate = true }) {
+            if (filter.range == null) TextButton({ filter = filter.copy(range = Period.MONTH.range(LocalDate.now())) }) {
                 Glyph(R.drawable.ic_calendar_days)
                 Spacer(Modifier.width(6.dp))
                 Text("Filter dates")
             } else {
-                RangeSelector(filter.range ?: Period.MONTH.range(LocalDate.now())) { filter = filter.copy(range = it) }
-                TextButton({ showDate = false; filter = filter.copy(range = null) }) { Text("All dates") }
+                RangeSelector(requireNotNull(filter.range)) { filter = filter.copy(range = it) }
+                TextButton({ filter = filter.copy(range = null) }) { Text("All dates") }
             }
             TextButton({ vm.show(Sheet.Category) }) { Text("New expense category") }
         }
@@ -133,7 +142,7 @@ private fun RecurringList(currency: Tender, today: LocalDate) {
                 LedgerItem(LedgerRow(item, null, 0))
                 Text(item.cadence.label + "  ·  Next due " + due.display())
                 if (due <= today) GlassButton("Post expense", { vm.show(Sheet.Repeat(rule)) })
-                TextButton({ vm.show(Sheet.Review(LedgerRow(item, null, 0))) }) { Text("Manage series") }
+                TextButton({ vm.show(Sheet.Stop(item)) }) { Text("Stop repeating") }
             }
         }
     }
@@ -189,6 +198,12 @@ fun FinanceSheets(vm: FinanceViewModel, clinic: Clinic) {
                         emit(checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)).asImageBitmap())
                     }.flowOn(Dispatchers.IO)
                 }) { bitmap -> Image(bitmap, "Receipt image", Modifier.fillMaxWidth().heightIn(max = 700.dp)) }
+            }
+            is Sheet.Stop -> GlassDialog("Stop repeating?", close, "Stop", vm.saving, vm.error, confirm = {
+                vm.save("Recurring expense stopped") { vm.repo.stopRepeating(sheet.item) }
+            }) {
+                Text(sheet.item.category + " · " + sheet.item.currency.format(sheet.item.amount))
+                Text("This ends the schedule. All recorded expenses stay in your ledger.")
             }
             is Sheet.Repeat -> GlassDialog("Post recurring expense?", close, "Post", vm.saving, vm.error, confirm = {
                 vm.save("Expense recorded") { vm.repo.postNext(sheet.rule) }
@@ -268,6 +283,7 @@ private fun Review(row: LedgerRow, clinic: Clinic) {
                 Text("${event.action} · ${event.timestamp.displayTimestamp()}", style = type.labelLarge)
                 Text("${saved.date} · ${saved.category} · ${saved.currency.format(saved.amount)}")
                 if (saved.kind != EntryKind.CHARGE) Text(saved.method.label)
+                if (saved.cadence != Cadence.ONCE) Text(saved.cadence.label)
                 if (saved.supplier.isNotEmpty()) Text(saved.supplier)
                 if (saved.description.isNotEmpty()) Text(saved.description)
                 saved.imageId?.let { TextButton({ vm.show(Sheet.Receipt(it)) }) { Text("Receipt #$it") } }

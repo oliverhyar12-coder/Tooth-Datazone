@@ -86,7 +86,7 @@ data class LedgerRow(@Embedded val entry: Entry, val patient: String?, val paid:
     }
 }
 
-data class Debt(val patientId: Long, val name: String, val due: Long)
+data class Debt(val patientId: Long, val name: String, val due: Long, val archived: Boolean)
 data class Procedure(val changeId: Long, val fdi: Int, val code: com.datazone.tooth.domain.chart.Condition, val examDate: String)
 data class Recurring(@Embedded val entry: Entry, val next: Long)
 data class CalendarCounts(val today: Int, val upcoming: Int, val completed: Int)

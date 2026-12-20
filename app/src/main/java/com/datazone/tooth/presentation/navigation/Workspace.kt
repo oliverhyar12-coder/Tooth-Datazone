@@ -159,10 +159,7 @@ fun Workspace(
                         PatientEditor(args.getLong("id"), part, patients, ::back, ::details)
                     }
                     composable(Section.SCHEDULE.route) { Schedule() }
-                    composable(Section.FINANCE.route) { Finance { id ->
-                        patients.showPatient(id)
-                        nav.navigate(Section.PATIENTS.route) { launchSingleTop = true }
-                    } }
+                    composable(Section.FINANCE.route) { Finance(::details) }
                     composable(Section.SETTINGS.route) {
                         Settings(
                             open, available, busy, { nav.navigate("settings/edit") },

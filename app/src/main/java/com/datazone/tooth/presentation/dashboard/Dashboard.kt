@@ -40,16 +40,19 @@ fun Dashboard(
             }
             OfflineBadge()
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            GlassButton("Add patient", add, icon = R.drawable.ic_user_round_plus)
-            GlassButton("Book visit", { ledger.show(Sheet.Book(today)) }, icon = R.drawable.ic_calendar_plus)
-            FilledTonalButton({ ledger.show(Sheet.Editor(EntryKind.INCOME)) }, Modifier.heightIn(min = 50.dp)) {
-                Glyph(R.drawable.ic_arrow_down_left, 18.dp)
-                Text(" Income")
-            }
-            FilledTonalButton({ ledger.show(Sheet.Editor(EntryKind.EXPENSE)) }, Modifier.heightIn(min = 50.dp)) {
-                Glyph(R.drawable.ic_arrow_up_right, 18.dp)
-                Text(" Expense")
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val itemWidth = if (maxWidth < 620.dp) (maxWidth - 8.dp) / 2 else 149.dp
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                GlassButton("Add patient", add, Modifier.width(itemWidth), icon = R.drawable.ic_user_round_plus)
+                GlassButton("Book visit", { ledger.show(Sheet.Book(today)) }, Modifier.width(itemWidth), icon = R.drawable.ic_calendar_plus)
+                FilledTonalButton({ ledger.show(Sheet.Editor(EntryKind.INCOME)) }, Modifier.width(itemWidth).heightIn(min = 50.dp)) {
+                    Glyph(R.drawable.ic_arrow_down_left, 18.dp)
+                    Text(" Income")
+                }
+                FilledTonalButton({ ledger.show(Sheet.Editor(EntryKind.EXPENSE)) }, Modifier.width(itemWidth).heightIn(min = 50.dp)) {
+                    Glyph(R.drawable.ic_arrow_up_right, 18.dp)
+                    Text(" Expense")
+                }
             }
         }
         when (val result = overview) {
@@ -125,7 +128,7 @@ private fun Register(stats: PatientStats, directory: (Boolean) -> Unit) {
                     Offset(size.width, -14.dp.toPx()), style = Stroke(1.dp.toPx()))
             }
         }
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 20.dp)) {
             Row(Modifier.fillMaxWidth().clickable { directory(false) }.heightIn(min = 52.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Glyph(R.drawable.ic_users_round, 24.dp, Sea)

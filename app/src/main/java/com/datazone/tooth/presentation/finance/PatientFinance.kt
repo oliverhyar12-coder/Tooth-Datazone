@@ -6,20 +6,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.datazone.tooth.R
 import com.datazone.tooth.core.util.*
 import com.datazone.tooth.data.database.*
-import com.datazone.tooth.data.database.Entry
 import com.datazone.tooth.data.repository.LedgerFilter
 import com.datazone.tooth.domain.*
 import com.datazone.tooth.domain.finance.*
 import com.datazone.tooth.presentation.components.*
 import java.time.LocalDate
-import java.time.LocalTime
-import kotlinx.coroutines.flow.flow
 
 @Composable
 fun PatientFinance(patient: Patient) {

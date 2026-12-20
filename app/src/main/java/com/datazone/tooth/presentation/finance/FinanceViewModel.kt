@@ -26,6 +26,7 @@ sealed interface Sheet {
     data class Review(val row: LedgerRow) : Sheet
     data class Archive(val row: LedgerRow) : Sheet
     data class Book(val date: LocalDate, val person: Person? = null, val previous: Booking? = null) : Sheet
+    data class Stop(val item: com.datazone.tooth.data.database.Entry) : Sheet
     data class Repeat(val rule: Recurring) : Sheet
     data class Receipt(val imageId: Long) : Sheet
     data object Category : Sheet
@@ -105,7 +106,7 @@ class FinanceViewModel(val repo: FinanceRepository, val patients: PatientReposit
 @Composable
 fun <T> Live(vararg keys: Any?, read: () -> Flow<T>, content: @Composable (T) -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
-    key(*keys, attempt) {
+    key(keys.toList(), attempt) {
         val flow = remember {
             flow<Load<T>> { read().collect { emit(Load.Ready(it)) } }.catch { emit(Load.Failed) }
         }

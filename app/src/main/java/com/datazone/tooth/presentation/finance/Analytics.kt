@@ -1,34 +1,29 @@
 package com.datazone.tooth.presentation.finance
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.datazone.tooth.R
-import com.datazone.tooth.core.util.*
-import com.datazone.tooth.data.database.*
-import com.datazone.tooth.data.database.Entry
-import com.datazone.tooth.data.repository.LedgerFilter
-import com.datazone.tooth.domain.*
-import com.datazone.tooth.domain.finance.*
-import com.datazone.tooth.presentation.components.*
-import java.time.LocalDate
-import java.time.LocalTime
-import kotlinx.coroutines.flow.flow
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.datazone.tooth.R
+import com.datazone.tooth.core.util.*
+import com.datazone.tooth.data.database.*
+import com.datazone.tooth.domain.*
+import com.datazone.tooth.domain.finance.*
+import com.datazone.tooth.presentation.components.*
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.flow.flow
 
 @Composable
 fun CurrencyPicker(unit: Tender) {
@@ -38,7 +33,8 @@ fun CurrencyPicker(unit: Tender) {
             val active = unit == tender
             Box(
                 Modifier.clip(MaterialTheme.shapes.large).background(if (active) colors.primary else Color.Transparent)
-                    .semantics { selected = active }.clickable(enabled = !active && !vm.saving) {
+                    .selectable(selected = active, enabled = !vm.saving, role = Role.RadioButton) {
+                        if (active) return@selectable
                         vm.save("Showing $tender") { vm.repo.currency(tender) }
                     }.sizeIn(minWidth = 60.dp, minHeight = 48.dp),
                 contentAlignment = Alignment.Center,
@@ -236,6 +232,7 @@ fun AmountLine(label: String, value: String, tint: Color = colors.onSurface) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, Modifier.weight(1f), style = type.bodyMedium, color = colors.onSurfaceVariant)
-        Text(value, Modifier.weight(1.1f, fill = false), style = type.labelLarge, color = tint)
+        Text(value, Modifier.weight(1.1f), style = type.labelLarge, color = tint,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }

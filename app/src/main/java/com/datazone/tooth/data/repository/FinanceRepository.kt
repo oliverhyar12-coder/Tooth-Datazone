@@ -151,8 +151,8 @@ class FinanceRepository(private val db: ToothDatabase) {
         val current = dao.row(item.id)
         require(current?.entry == item) { STALE }
         require(current!!.paid == 0L) { "Archive the linked payments first." }
+        item.patientId?.let { active(it) }
         if (item.archived) {
-            item.patientId?.let { active(it) }
             if (item.invoiceId != null) checkPayment(item, 0L)
             if (item.procedureId != null) require(!dao.billed(item.procedureId, item.id)) { "This procedure is already billed." }
         }
@@ -165,6 +165,13 @@ class FinanceRepository(private val db: ToothDatabase) {
         require(item.kind == EntryKind.EXPENSE && !item.archived && item.revision == revision) { STALE }
         val imageId = dao.attach(ReceiptImage(jpeg = jpeg))
         update(item.copy(imageId = imageId), "Receipt attached")
+    }
+
+    suspend fun stopRepeating(item: Entry) = db.withTransaction {
+        require(dao.row(item.id)?.entry == item && !item.archived && item.cadence != Cadence.ONCE &&
+            item.kind == EntryKind.EXPENSE) { STALE }
+        update(item.copy(cadence = Cadence.ONCE), "Recurrence stopped")
+        Unit
     }
 
     suspend fun postNext(series: Recurring) = db.withTransaction {

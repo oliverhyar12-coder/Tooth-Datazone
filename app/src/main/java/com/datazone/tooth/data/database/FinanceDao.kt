@@ -16,7 +16,7 @@ private const val ACTIVE_PROCEDURES = """
     LEFT JOIN dental_changes successor ON successor.previousId=c.id
     WHERE successor.id IS NULL AND f.recordType='COMPLETED' """
 private const val BOOKINGS = "SELECT a.*, p.name, p.archived FROM appointments a JOIN patients p ON p.id=a.patientId "
-private const val DEBTS = "SELECT IFNULL(e.patientId,0) AS patientId, p.name, SUM(e.amount - " + PAID + """) AS due FROM entries e
+private const val DEBTS = "SELECT IFNULL(e.patientId,0) AS patientId, p.name, SUM(e.amount - " + PAID + """) AS due, p.archived FROM entries e
     JOIN patients p ON e.patientId=p.id
     WHERE e.kind='CHARGE' AND e.archived=0 AND e.currency=:currency
     GROUP BY e.patientId HAVING due > 0 ORDER BY 3 DESC, p.name """

@@ -8,12 +8,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.datazone.tooth.R
 import com.datazone.tooth.core.util.*
 import com.datazone.tooth.data.database.*
 import com.datazone.tooth.data.database.Entry
-import com.datazone.tooth.data.repository.LedgerFilter
 import com.datazone.tooth.domain.*
 import com.datazone.tooth.domain.finance.*
 import com.datazone.tooth.presentation.components.*
@@ -60,7 +58,7 @@ internal fun EntryEditor(form: Sheet.Editor, currency: Tender) {
     val old = form.editing?.entry
     val bill = kind == EntryKind.CHARGE
     val cost = kind == EntryKind.EXPENSE
-    var linked by remember { mutableStateOf(bill || form.invoice != null || old?.patientId != null) }
+    var linked by remember { mutableStateOf(bill || form.patient != null || form.invoice != null || old?.patientId != null) }
     var person by remember { mutableStateOf(form.patient ?: form.invoice?.let {
         Person(it.entry.patientId!!, it.patient.orEmpty())
     }) }
@@ -96,7 +94,7 @@ internal fun EntryEditor(form: Sheet.Editor, currency: Tender) {
                 method = method, category = invoice?.entry?.category ?: category, supplier = supplier.trim(), cadence = cadence), payment)
         }
     }) {
-        if (kind == EntryKind.INCOME && old == null && form.invoice == null) {
+        if (kind == EntryKind.INCOME && old == null && form.invoice == null && form.patient == null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Apply to a patient invoice", Modifier.weight(1f))
                 Switch(linked, { linked = it; person = null; invoice = null; amount = "" })
