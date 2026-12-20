@@ -16,6 +16,7 @@ import com.datazone.tooth.core.util.displayDate
 import com.datazone.tooth.core.util.displayTimestamp
 import com.datazone.tooth.domain.*
 import com.datazone.tooth.domain.chart.Exam
+import com.datazone.tooth.presentation.finance.PatientFinance
 import com.datazone.tooth.presentation.components.*
 
 enum class ProfileSection(val label: String) {
@@ -158,7 +159,7 @@ fun PatientRecord(
                         }
                     }
                 }
-                if (section == ProfileSection.OVERVIEW) PlannedSections()
+                if (section == ProfileSection.OVERVIEW) PatientFinance(patient)
             }
             if (confirm) AlertDialog(
                 onDismissRequest = { confirm = false },
@@ -201,25 +202,6 @@ private fun MedicalDetails(info: PatientInfo) {
     LabeledValue("Current medications", info.medications.ifBlank { "Unknown" }, R.drawable.ic_pill)
     LabeledValue("Previous surgeries", info.surgeries.ifBlank { "Unknown" }, R.drawable.ic_cross)
     LabeledValue("Additional history", info.medicalHistory.ifBlank { "Unknown" }, R.drawable.ic_history)
-}
-
-@Composable
-private fun PlannedSections() {
-    Panel {
-        listOf(
-            "Treatments" to R.drawable.ic_clipboard_list,
-            "Appointments" to R.drawable.ic_calendar_days, "Payments" to R.drawable.ic_receipt_text,
-        ).forEach { (title, icon) ->
-            Row(
-                Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Glyph(icon, 20.dp, colors.onSurfaceVariant)
-                Text(title, Modifier.weight(1f), style = type.titleMedium)
-                Text("Planned", color = colors.onSurfaceVariant, style = type.labelMedium)
-            }
-        }
-    }
 }
 
 @Composable

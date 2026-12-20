@@ -34,6 +34,7 @@ import com.datazone.tooth.presentation.auth.Gate
 import com.datazone.tooth.presentation.auth.SessionViewModel
 import com.datazone.tooth.presentation.components.*
 import com.datazone.tooth.presentation.dashboard.Dashboard
+import com.datazone.tooth.presentation.finance.*
 import com.datazone.tooth.presentation.chart.DentalViewModel
 import com.datazone.tooth.presentation.chart.DentalWorkspace
 import com.datazone.tooth.domain.PatientQuery
@@ -49,6 +50,8 @@ import com.datazone.tooth.presentation.theme.*
 private enum class Section(val route: String, val label: String, val icon: Int) {
     HOME("home", "Dashboard", R.drawable.ic_layout_dashboard),
     PATIENTS("patients", "Patients", R.drawable.ic_users_round),
+    SCHEDULE("schedule", "Schedule", R.drawable.ic_calendar_days),
+    FINANCE("finance", "Finance", R.drawable.ic_wallet),
     SETTINGS("settings", "Settings", R.drawable.ic_settings_2),
 }
 
@@ -70,6 +73,8 @@ fun Workspace(
         val section = when (route.substringBefore('/')) {
             "patients" -> Section.PATIENTS
             "settings" -> Section.SETTINGS
+            "schedule" -> Section.SCHEDULE
+            "finance" -> Section.FINANCE
             else -> Section.HOME
         }
         val editing = route.endsWith("/edit") || route.endsWith("/add") || route.endsWith("/pin") || route.endsWith("/chart")
@@ -102,59 +107,75 @@ fun Workspace(
                 session.dismissMessage()
             }
         }
-        AdaptiveScaffold(open.clinic.name, section, editing, ::go, session::lock, snackbar) { padding ->
-            NavHost(
-                nav, Section.HOME.route, Modifier.fillMaxSize().padding(padding),
-                enterTransition = { fadeIn(tween(160)) + slideInHorizontally(tween(180)) { it / 32 } },
-                exitTransition = { fadeOut(tween(110)) },
-                popEnterTransition = { fadeIn(tween(150)) },
-            ) {
-                composable(Section.HOME.route) {
-                    Dashboard(open.clinic, patients, ::add, ::details) { archived ->
-                        patients.filter(PatientQuery(order = patients.query.value.order, archived = archived))
-                        go(Section.PATIENTS)
+        val finance = viewModel { FinanceViewModel(open.finance, open.patients) }
+        LaunchedEffect(finance.notice) {
+            finance.notice?.let {
+                snackbar.showSnackbar(it)
+                finance.notice = null
+            }
+        }
+        CompositionLocalProvider(LocalFinance provides finance) {
+            FinanceSheets(finance, open.clinic)
+            AdaptiveScaffold(open.clinic.name, section, editing, ::go, session::lock, snackbar) { padding ->
+                NavHost(
+                    nav, Section.HOME.route, Modifier.fillMaxSize().padding(padding),
+                    enterTransition = { fadeIn(tween(160)) + slideInHorizontally(tween(180)) { it / 32 } },
+                    exitTransition = { fadeOut(tween(110)) },
+                    popEnterTransition = { fadeIn(tween(150)) },
+                ) {
+                    composable(Section.HOME.route) {
+                        Dashboard(open.clinic, patients, ::add, ::details,
+                            { go(Section.SCHEDULE) }, { go(Section.FINANCE) }) { archived ->
+                            patients.filter(PatientQuery(order = patients.query.value.order, archived = archived))
+                            go(Section.PATIENTS)
+                        }
                     }
-                }
-                composable(Section.PATIENTS.route) {
-                    PatientDirectory(patients, ::add, ::edit) { id, exam ->
-                        patients.select(id)
-                        nav.navigate("patients/$id/$exam/chart") { launchSingleTop = true }
+                    composable(Section.PATIENTS.route) {
+                        PatientDirectory(patients, ::add, ::edit) { id, exam ->
+                            patients.select(id)
+                            nav.navigate("patients/$id/$exam/chart") { launchSingleTop = true }
+                        }
                     }
-                }
-                composable(
-                    "patients/{id}/{exam}/chart",
-                    listOf(navArgument("id") { type = NavType.LongType }, navArgument("exam") { type = NavType.LongType }),
-                ) { destination ->
-                    val args = checkNotNull(destination.arguments)
-                    val exam = args.getLong("exam")
-                    val chart = viewModel {
-                        DentalViewModel(args.getLong("id"), open.patients, open.dental, exam.takeIf { it > 0 })
+                    composable(
+                        "patients/{id}/{exam}/chart",
+                        listOf(navArgument("id") { type = NavType.LongType }, navArgument("exam") { type = NavType.LongType }),
+                    ) { destination ->
+                        val args = checkNotNull(destination.arguments)
+                        val exam = args.getLong("exam")
+                        val chart = viewModel {
+                            DentalViewModel(args.getLong("id"), open.patients, open.dental, exam.takeIf { it > 0 })
+                        }
+                        DentalWorkspace(chart, startNew = exam < 0, back = ::back)
                     }
-                    DentalWorkspace(chart, startNew = exam < 0, back = ::back)
+                    composable("patients/add") {
+                        PatientEditor(null, ProfileSection.OVERVIEW, patients, ::back, ::details)
+                    }
+                    composable(
+                        "patients/{id}/{part}/edit",
+                        listOf(navArgument("id") { type = NavType.LongType }, navArgument("part") { type = NavType.StringType }),
+                    ) { destination ->
+                        val args = checkNotNull(destination.arguments)
+                        val part = ProfileSection.valueOf(checkNotNull(args.getString("part")))
+                        PatientEditor(args.getLong("id"), part, patients, ::back, ::details)
+                    }
+                    composable(Section.SCHEDULE.route) { Schedule() }
+                    composable(Section.FINANCE.route) { Finance { id ->
+                        patients.showPatient(id)
+                        nav.navigate(Section.PATIENTS.route) { launchSingleTop = true }
+                    } }
+                    composable(Section.SETTINGS.route) {
+                        Settings(
+                            open, available, busy, { nav.navigate("settings/edit") },
+                            { nav.navigate("settings/pin") },
+                            { if (open.biometric) session.disableBiometric() else biometric() },
+                            session::updatePreferences, session::lock,
+                        )
+                    }
+                    composable("settings/edit") {
+                        EditClinic(open.clinic, busy, ::back) { session.updateClinic(it, ::back) }
+                    }
+                    composable("settings/pin") { ChangePin(busy, ::back, session::changePin) }
                 }
-                composable("patients/add") {
-                    PatientEditor(null, ProfileSection.OVERVIEW, patients, ::back, ::details)
-                }
-                composable(
-                    "patients/{id}/{part}/edit",
-                    listOf(navArgument("id") { type = NavType.LongType }, navArgument("part") { type = NavType.StringType }),
-                ) { destination ->
-                    val args = checkNotNull(destination.arguments)
-                    val part = ProfileSection.valueOf(checkNotNull(args.getString("part")))
-                    PatientEditor(args.getLong("id"), part, patients, ::back, ::details)
-                }
-                composable(Section.SETTINGS.route) {
-                    Settings(
-                        open, available, busy, { nav.navigate("settings/edit") },
-                        { nav.navigate("settings/pin") },
-                        { if (open.biometric) session.disableBiometric() else biometric() },
-                        session::updatePreferences, session::lock,
-                    )
-                }
-                composable("settings/edit") {
-                    EditClinic(open.clinic, busy, ::back) { session.updateClinic(it, ::back) }
-                }
-                composable("settings/pin") { ChangePin(busy, ::back, session::changePin) }
             }
         }
     }

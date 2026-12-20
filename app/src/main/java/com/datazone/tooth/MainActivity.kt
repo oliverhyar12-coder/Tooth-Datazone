@@ -26,6 +26,7 @@ import com.datazone.tooth.presentation.components.LocalTextInteraction
 import com.datazone.tooth.presentation.components.colors
 import com.datazone.tooth.presentation.components.PremiumBackground
 import com.datazone.tooth.presentation.navigation.Workspace
+import com.datazone.tooth.presentation.finance.DocumentHost
 import com.datazone.tooth.presentation.theme.Navy
 import com.datazone.tooth.presentation.theme.ToothTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -64,7 +65,7 @@ class MainActivity : FragmentActivity() {
                 LocalSaveableStateRegistry provides null,
                 LocalTextInteraction provides session::touch,
             ) {
-                ToothApp(session, available, { session.requestBiometric(::showPrompt) }, savedInstanceState == null)
+                DocumentHost { ToothApp(session, available, { session.requestBiometric(::showPrompt) }, savedInstanceState == null) }
             }
         }
     }

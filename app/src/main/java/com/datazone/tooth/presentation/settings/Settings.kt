@@ -13,6 +13,7 @@ import com.datazone.tooth.R
 import com.datazone.tooth.domain.*
 import com.datazone.tooth.presentation.auth.Gate
 import com.datazone.tooth.presentation.components.*
+import com.datazone.tooth.presentation.finance.*
 
 @Composable
 fun Settings(
@@ -96,6 +97,21 @@ fun Settings(
                 Glyph(R.drawable.ic_lock_keyhole)
                 Spacer(Modifier.width(8.dp))
                 Text("Lock clinic")
+            }
+        }
+        GlassCard {
+            Text("Finance and recovery", style = type.titleLarge)
+            Text("Display currency", style = type.labelLarge)
+            Live(read = { state.finance.currency }) { currency -> CurrencyPicker(currency) }
+            HorizontalDivider()
+            Text("Choose a private local file. Unlock again after returning from the file picker.", style = type.bodyMedium)
+            val files = LocalDocuments.current
+            GlassButton("Create encrypted backup", { files.launch(Transfer(Operation.BACKUP)) },
+                icon = R.drawable.ic_download)
+            TextButton({ files.launch(Transfer(Operation.RESTORE)) }) {
+                Glyph(R.drawable.ic_upload)
+                Spacer(Modifier.width(8.dp))
+                Text("Restore backup")
             }
         }
         Panel {

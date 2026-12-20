@@ -54,7 +54,7 @@ fun GlassTextField(
         leadingIcon = icon?.let { { Glyph(it, 19.dp) } },
         trailingIcon = trailing,
         supportingText = (error ?: hint)?.let { { Text(it) } },
-        visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
+        visualTransformation = if (password || keyboard == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardActions = KeyboardActions(onDone = { done?.invoke() ?: defaultKeyboardAction(ImeAction.Done) }),
         keyboardOptions = KeyboardOptions(
             keyboardType = keyboard,
