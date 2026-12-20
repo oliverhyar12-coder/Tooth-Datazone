@@ -81,7 +81,8 @@ class LayoutTest {
             repo
         }
         val session = SessionViewModel(gateway, PatientSortStore(context))
-        val open = Gate.Open(patients, clinic, Preferences(mode), false, LocalDentalRepository(database))
+        val open = Gate.Open(patients, clinic, Preferences(mode), false, LocalDentalRepository(database),
+            com.datazone.tooth.data.repository.FinanceRepository(database))
         ui.setContent {
             CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
                 ToothTheme(mode) { Workspace(open, session, false, null, false, {}) }

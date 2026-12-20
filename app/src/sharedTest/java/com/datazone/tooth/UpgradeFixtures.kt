@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.junit.Assert.*
 
+const val SCHEMA_V3 = "com.datazone.tooth.data.database.ToothDatabase/3.json"
 const val SCHEMA_V2 = "com.datazone.tooth.data.database.ToothDatabase/2.json"
 const val SCHEMA_V1 = "com.datazone.tooth.data.database.ToothDatabase/1.json"
 
@@ -51,7 +52,13 @@ suspend fun verifyUpgrade(context: Context, schema: String, factory: SupportSQLi
                     (15,'test two','2025550101','2025-01-01',0,100,200,
                      'Test Two','1980-02-01','UNSPECIFIED','2025550101','','','')
             """)
-            if (version == 2) {
+            if (version == 3) {
+                db.execSQL("INSERT INTO dental_exams(id,patientId,examDate,dentition,createdAt,note) VALUES (1,7,'2025-01-10','PERMANENT',1,'Earlier exam')")
+                db.execSQL("INSERT INTO exam_teeth(id,examId,fdi) VALUES (1,1,16)")
+                db.execSQL("INSERT INTO dental_changes(id,toothId,action,reason,recordedAt) VALUES (1,1,'ADD','',1)")
+                db.execSQL("INSERT INTO clinical_conditions VALUES (1,'CROWN','COMPLETED',0)")
+            }
+            if (version >= 2) {
                 db.execSQL("UPDATE patients SET allergies='Test allergy', bloodType='B_POS' WHERE id=15")
             }
         }
@@ -80,6 +87,10 @@ suspend fun verifyUpgrade(context: Context, schema: String, factory: SupportSQLi
                 assertTrue(dental.exams(15).first().isEmpty())
                 val examId = dental.create(15, LocalDate.of(2025, 2, 10), Dentition.MIXED, "Sample exam")
                 dental.save(15, examId, 0, listOf(Change(26, sample), Change(55, Finding(Condition.CROWN))))
+                val finance = com.datazone.tooth.data.repository.FinanceRepository(db)
+                finance.save(com.datazone.tooth.data.database.Entry(kind = com.datazone.tooth.domain.finance.EntryKind.CHARGE,
+                    currency = com.datazone.tooth.domain.finance.Tender.USD, amount = 12345, date = "2025-02-10",
+                    category = "Filling", patientId = 15), 5000)
                 val clinic = LocalClinicRepository(db)
                 assertEquals(2L, repo.count().first())
                 assertEquals("Sample Dental", clinic.observeClinic().first().name)
@@ -107,12 +118,16 @@ suspend fun verifyUpgrade(context: Context, schema: String, factory: SupportSQLi
                 assertEquals(2, saved.count)
                 assertEquals(listOf(26), saved.attention)
                 assertEquals(sample, dental.revisions(15, saved.id).first().first().finding)
-                assertTrue(dental.exams(7).first().isEmpty())
-                if (version == 2) {
+                assertEquals(7345L, db.finance().row(1)!!.remaining)
+                if (version == 3) {
+                    assertEquals("Earlier exam", dental.exams(7).first().single().note)
+                    assertEquals(Condition.CROWN, dental.revisions(7, 1).first().single().finding!!.condition)
+                } else assertTrue(dental.exams(7).first().isEmpty())
+                if (version >= 2) {
                     assertEquals("Test allergy", repo.find(15).first()!!.info.allergies)
                     assertEquals(BloodType.B_POS, repo.find(15).first()!!.info.bloodType)
                 }
-                assertEquals(3, db.openHelper.readableDatabase.version)
+                assertEquals(4, db.openHelper.readableDatabase.version)
             }
         } finally {
             context.deleteDatabase(name)

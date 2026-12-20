@@ -20,6 +20,7 @@ class ClinicSession internal constructor(
 ) : Closeable {
     val clinic: ClinicRepository = LocalClinicRepository(database)
     val patients: PatientRepository = LocalPatientRepository(database)
+    val finance = FinanceRepository(database)
     val dental: DentalRepository = LocalDentalRepository(database)
 
     fun enableBiometric(vault: CredentialVault, authenticated: Cipher) {

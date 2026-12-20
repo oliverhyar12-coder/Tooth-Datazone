@@ -39,6 +39,7 @@ sealed interface Gate {
         val preferences: Preferences,
         val biometric: Boolean,
         val dental: DentalRepository,
+        val finance: com.datazone.tooth.data.repository.FinanceRepository,
     ) : Gate
 }
 
@@ -101,7 +102,7 @@ class SessionViewModel @Inject constructor(
                     }.collect { (clinic, prefs) ->
                         if (session !== live) return@collect
                         val enabled = (_gate.value as? Gate.Open)?.biometric ?: biometric
-                        _gate.value = Gate.Open(live.patients, clinic, prefs, enabled, live.dental)
+                        _gate.value = Gate.Open(live.patients, clinic, prefs, enabled, live.dental, live.finance)
                         scheduleLock(prefs)
                     }
                 } catch (cancel: CancellationException) {

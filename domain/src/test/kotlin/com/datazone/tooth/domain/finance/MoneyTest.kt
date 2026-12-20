@@ -1,0 +1,31 @@
+package com.datazone.tooth.domain.finance
+
+import java.time.LocalDate
+import org.junit.Assert.*
+import org.junit.Test
+
+class MoneyTest {
+    @Test fun strictMinorUnits() {
+        assertEquals(30L, Tender.USD.parse("0.1") + Tender.USD.parse("0.20"))
+        assertEquals("10.50", Tender.USD.decimal(1050))
+        assertEquals(123456789012L, Tender.LBP.parse("123456789012"))
+        listOf("0", "1e3", "-123", "0.001", "10.001", "1,000", "9999999999999999").forEach {
+            assertThrows(IllegalArgumentException::class.java) { Tender.USD.parse(it) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { Tender.LBP.parse("23.01") }
+        assertThrows(ArithmeticException::class.java) { Totals(Long.MAX_VALUE).add(Totals(1)) }
+    }
+
+    @Test fun inclusiveReportingAndProfit() {
+        val day = LocalDate.of(2024, 2, 29)
+        val dates = Period.MONTH.range(day)
+        assertEquals(29L, dates.days)
+        assertEquals(366L, Period.YEAR.range(day).days)
+        assertEquals(7L, Period.WEEK.range(day).days)
+        val result = report(dates, listOf(Subtotal("2024-02-01", "A", 504, 200),
+            Subtotal("2024-02-29", "A", 0, 106), Subtotal("2024-03-01", "B", 5, 500)))
+        assertEquals(198L, result.totals.net)
+        assertEquals(mapOf("A" to 306L), result.distribution)
+        assertEquals(day, result.trend.last().range.end)
+    }
+}

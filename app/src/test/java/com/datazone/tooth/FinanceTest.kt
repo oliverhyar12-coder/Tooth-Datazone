@@ -1,0 +1,110 @@
+package com.datazone.tooth
+
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.datazone.tooth.data.database.*
+import com.datazone.tooth.data.database.Entry
+import com.datazone.tooth.data.repository.*
+import com.datazone.tooth.domain.*
+import com.datazone.tooth.domain.finance.*
+import java.io.ByteArrayOutputStream
+import java.time.LocalDate
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class FinanceTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private fun database() = Room.inMemoryDatabaseBuilder(context, ToothDatabase::class.java).build()
+    private val db = database()
+    private val repo = FinanceRepository(db)
+    private val day = LocalDate.of(2024, 1, 31)
+    private val invoice = Entry(kind = EntryKind.CHARGE, amount = 1050, patientId = 1,
+        category = services.first(), date = day.toString(), currency = Tender.USD)
+    private val expense = Entry(kind = EntryKind.EXPENSE, amount = 130, supplier = "Fixture",
+        category = expenses.first(), date = day.toString(), currency = Tender.USD)
+
+    @Before fun setup() = runBlocking {
+        LocalClinicRepository(db).initialize(Clinic("Sample Dental", "Test Dentist", "2025550100", "Example Street"))
+        LocalPatientRepository(db).add(PatientInfo("Casey Sample", "1986-05-01", phone = "2025550111"))
+        Unit
+    }
+    @After fun close() = db.close()
+
+    @Test fun currencyIsolationAuditAndReversal() = runBlocking {
+        val id = repo.save(invoice, 400)
+        repo.save(expense)
+        repo.save(expense.copy(currency = Tender.LBP, amount = 400000))
+        val report = repo.statement(Tender.USD, Period.MONTH.range(day))
+        assertEquals(270L, report.report.totals.net)
+        assertEquals(650L, report.balances.single().due)
+        assertEquals(-400000L, repo.statement(Tender.LBP, Period.DAY.range(day)).report.totals.net)
+        val payment = report.rows.single { it.entry.invoiceId == id }.entry
+        assertTrue(runCatching { repo.archive(repo.row(id)!!.entry) }.isFailure)
+        repo.save(payment.copy(amount = 1050))
+        assertTrue(runCatching { repo.save(payment.copy(amount = 100)) }.isFailure)
+        assertTrue(repo.debts(Tender.USD).first().isEmpty())
+        repo.archive(repo.row(payment.id)!!.entry)
+        assertEquals(1050L, repo.debts(Tender.USD).first().single().due)
+        repo.archive(repo.row(payment.id)!!.entry)
+        assertEquals(listOf("Restored", "Archived", "Edited", "Recorded"), repo.history(payment.id).first().map { it.action })
+        assertEquals(1, repo.rows(LedgerFilter(Tender.USD, search = "fixture")).first().size)
+    }
+
+    @Test fun competingPaymentsCannotOverpayOrCrossCurrencies() = runBlocking {
+        val id = repo.save(invoice)
+        val payment = invoice.copy(kind = EntryKind.INCOME, invoiceId = id)
+        assertTrue(runCatching { repo.save(payment.copy(currency = Tender.LBP)) }.isFailure)
+        assertTrue(runCatching { repo.save(payment.copy(patientId = 99)) }.isFailure)
+        val results = List(2) { async { runCatching { repo.save(payment) } } }.awaitAll()
+        assertEquals(1, results.count { it.isSuccess })
+        assertEquals(0L, repo.row(id)!!.remaining)
+        assertEquals(1050L, repo.statement(Tender.USD, Period.WEEK.range(day)).report.totals.income)
+    }
+
+    @Test fun recurringChargesAnchorToMonthEndAndCannotDoublePost() = runBlocking {
+        repo.save(expense.copy(cadence = Cadence.MONTHLY))
+        val series = repo.recurring(Tender.USD).first().single()
+        assertEquals("2024-02-29", repo.postNext(series).date)
+        assertTrue(runCatching { repo.postNext(series) }.isFailure)
+        assertEquals("2024-03-31", repo.postNext(repo.recurring(Tender.USD).first().single()).date)
+    }
+
+    @Test fun calendarChecksOverlapAndCancellation() = runBlocking {
+        val slot = Visit(patientId = 1, date = day.toString(), start = 540, duration = 45, reason = "Review")
+        repo.book(slot)
+        assertTrue(runCatching { repo.book(slot.copy(start = 555)) }.isFailure)
+        repo.book(repo.schedule(day).first().single().visit.copy(status = VisitStatus.CANCELLED))
+        repo.book(slot)
+        assertEquals(1, repo.counts(day.atStartOfDay()).first().today)
+    }
+
+    @Test fun encryptedBackupIsAtomicAndRestorable() = runBlocking {
+        val password = java.util.UUID.randomUUID().toString()
+        val id = repo.save(expense)
+        repo.attach(id, 1, byteArrayOf(3, 4, 5))
+        repo.save(invoice, 50)
+        val output = ByteArrayOutputStream()
+        repo.backup.export(password, output)
+        val bytes = output.toByteArray()
+        assertFalse(bytes.decodeToString().contains("Casey Sample"))
+        database().useDatabase { copy ->
+            val target = FinanceRepository(copy)
+            assertTrue(runCatching { target.backup.restore(password, bytes.copyOf(bytes.size - 1).inputStream()) }.isFailure)
+            assertEquals(0L, copy.patients().count().first())
+            target.backup.restore(password, bytes.inputStream())
+            assertEquals("Casey Sample", copy.patients().find(1).first()!!.name)
+            assertEquals(1000L, target.debts(Tender.USD).first().single().due)
+            assertArrayEquals(byteArrayOf(3, 4, 5), target.image(1))
+            assertTrue(runCatching { target.backup.restore(password, bytes.inputStream()) }.isFailure)
+        }
+    }
+}

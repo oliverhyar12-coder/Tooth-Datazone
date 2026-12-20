@@ -1,0 +1,103 @@
+package com.datazone.tooth.domain.finance
+
+import java.math.BigDecimal
+import java.text.NumberFormat
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
+
+enum class Tender(val digits: Int) {
+    USD(2), LBP(0);
+
+    fun parse(text: String): Long {
+        val value = text.trim()
+        require(value.matches(Regex("[0-9]{1,15}(\\.[0-9]{1,2})?"))) { "Enter a positive amount without separators." }
+        require(value.substringAfter('.', "").length <= digits) { "Use whole Lebanese pounds." }
+        val minor = BigDecimal(value).movePointRight(digits)
+        require(minor.signum() > 0 && minor <= BigDecimal("999999999999999")) { "Check the amount and its size." }
+        return minor.longValueExact()
+    }
+
+    fun decimal(amount: Long): String = BigDecimal.valueOf(amount, digits).toPlainString()
+
+    fun format(amount: Long): String {
+        val number = NumberFormat.getNumberInstance(Locale.US).apply {
+            minimumFractionDigits = digits
+            maximumFractionDigits = digits
+        }
+        return (if (this == USD) "$" else "LBP ") + number.format(BigDecimal.valueOf(amount, digits))
+    }
+}
+
+enum class EntryKind(val label: String) { INCOME("Income"), EXPENSE("Expense"), CHARGE("Invoice") }
+enum class Method(val label: String) { CASH("Cash"), CARD("Card"), TRANSFER("Bank transfer"), MOBILE("Mobile wallet"), OTHER("Other") }
+enum class Cadence(val label: String) {
+    ONCE("Once"), WEEKLY("Weekly"), MONTHLY("Monthly"), YEARLY("Yearly");
+
+    fun due(start: LocalDate, index: Long): LocalDate = when (this) {
+        ONCE -> start
+        WEEKLY -> start.plusWeeks(index)
+        MONTHLY -> start.plusMonths(index)
+        YEARLY -> start.plusYears(index)
+    }
+}
+
+val services = listOf("Dental consultation", "Dental cleaning", "Filling", "Root canal treatment",
+    "Orthodontics", "Dental implant", "Tooth extraction", "Cosmetic dentistry", "Other services")
+val expenses = listOf("Dental equipment", "Medical supplies", "Medication", "Laboratory costs",
+    "Employee salaries", "Electricity", "Internet", "Rent", "Maintenance", "Transportation", "Other expenses")
+
+enum class Period(val label: String) {
+    DAY("Day"), WEEK("Week"), MONTH("Month"), YEAR("Year"), CUSTOM("Custom");
+
+    fun range(anchor: LocalDate): DateRange = when (this) {
+        DAY, CUSTOM -> DateRange(anchor, anchor)
+        WEEK -> anchor.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).let { DateRange(it, it.plusDays(6)) }
+        MONTH -> DateRange(anchor.withDayOfMonth(1), anchor.withDayOfMonth(anchor.lengthOfMonth()))
+        YEAR -> DateRange(anchor.withDayOfYear(1), anchor.withDayOfYear(anchor.lengthOfYear()))
+    }
+}
+
+data class DateRange(val start: LocalDate, val end: LocalDate) {
+    init {
+        require(!start.isAfter(end) && start.year in 1..9999 && end.year in 1..9999) { "Check the date range." }
+    }
+    val days: Long get() = ChronoUnit.DAYS.between(start, end) + 1
+}
+
+data class Totals(val income: Long = 0, val expense: Long = 0) {
+    val net: Long get() = Math.subtractExact(income, expense)
+    fun add(other: Totals) = Totals(Math.addExact(income, other.income), Math.addExact(expense, other.expense))
+}
+
+data class Subtotal(val date: String, val category: String, val income: Long, val expense: Long)
+data class Interval(val range: DateRange, val totals: Totals)
+data class Report(val range: DateRange, val totals: Totals, val trend: List<Interval>, val distribution: Map<String, Long>)
+
+fun report(range: DateRange, records: List<Subtotal>): Report {
+    val width = when {
+        range.days <= 10 -> 1L
+        range.days <= 31 -> 7L
+        else -> (range.days + 11L) / 12L
+    }
+    val slots = MutableList(((range.days + width - 1) / width).toInt()) { Totals() }
+    val costs = mutableMapOf<String, Long>()
+    records.forEach { item ->
+        val day = LocalDate.parse(item.date)
+        if (day !in range.start..range.end) return@forEach
+        val slot = (ChronoUnit.DAYS.between(range.start, day) / width).toInt()
+        slots[slot] = slots[slot].add(Totals(item.income, item.expense))
+        if (item.expense > 0) costs[item.category] = Math.addExact(costs[item.category] ?: 0L, item.expense)
+    }
+    val trend = slots.mapIndexed { i, totals ->
+        val day = range.start.plusDays(i * width)
+        Interval(DateRange(day, minOf(range.end, day.plusDays(width - 1))), totals)
+    }
+    return Report(range, slots.fold(Totals(), Totals::add), trend, costs.toList().sortedByDescending { it.second }.toMap())
+}
+
+enum class VisitStatus(val label: String) {
+    BOOKED("Booked"), ATTENDED("Attended"), CANCELLED("Cancelled"), MISSED("Missed")
+}
