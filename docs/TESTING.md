@@ -7,7 +7,7 @@ All fixtures are fictional. Run emulator checks on a fresh disposable test AVD. 
 | Command | Coverage |
 | --- | --- |
 | `./gradlew :domain:test` | All 52 FDI positions, valid surfaces, mixed selection, draft validation, age boundaries, optional medical values, email, dates and field validation, new PIN policy, clock handling, escalating throttling and the idle deadline |
-| `./gradlew :app:testDebugUnitTest` | Both Room upgrade paths, chart isolation, optimistic concurrency, revision history, zoom geometry, tablet and phone chart interactions, duplicate and stale write handling, dashboard totals, DataStore, patient updates, sorting, search, archiving, PIN wrapping, tampering, restart, interrupted setup, idle lock and Compose flows |
+| `./gradlew :app:testDebugUnitTest` | All three Room upgrade paths, chart isolation, optimistic concurrency, revision history, zoom geometry, tablet and phone chart interactions, duplicate and stale write handling, dashboard totals, DataStore, patient updates, sorting, search, archiving, PIN wrapping, tampering, restart, interrupted setup, idle lock, payment races, audit history, recurrence, appointments, encrypted backup, CSV, and Compose flows |
 | `./gradlew :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest :app:lint :app:lintRelease` | Packaging, Android test compilation, release verification and static checks |
 | `./gradlew :app:connectedDebugAndroidTest` | Real Android Keystore API, SQLCipher database creation and schema migration, encrypted header check, invalid and valid PIN, archive and restore, secure-window flag, background and resume lock |
 
@@ -17,7 +17,7 @@ The Compose tests use a 390 × 840 dp phone, a 720 × 1080 dp portrait tablet, a
 
 ## In-place upgrade in airplane mode
 
-`EncryptedUpgradeTest` exercises both exported source schemas in temporary, independently keyed databases and removes only its own files. For a process restart test, `InstalledUpgradeTest` is opt-in. Run it **only** on a disposable AVD containing the fictional clinic left by the Milestone 1 `DeviceSecurityTest`. It attempts the fixture PIN, verifies the expected clinic and original patient before writing, then leaves a second synthetic patient on the AVD. All other installations should skip this test. Use the same debug signing identity for both versions. Set airplane mode and disable Wi-Fi before running the following from the repository root.
+`EncryptedUpgradeTest` exercises all three exported source schemas in temporary, independently keyed databases and removes only its own files. For a process restart test, `InstalledUpgradeTest` is opt-in. Run it **only** on a disposable AVD containing the fictional clinic left by the Milestone 1 `DeviceSecurityTest`. It attempts the fixture PIN, verifies the expected clinic and original patient before writing, then leaves a second synthetic patient on the AVD. All other installations should skip this test. Use the same debug signing identity for both versions. Set airplane mode and disable Wi-Fi before running the following from the repository root.
 
 ```sh
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
@@ -48,6 +48,24 @@ The write phase first verifies the existing clinic and patient details. It adds 
 
 On a physical tablet, verify crown and number hit testing, zoom and pan, TalkBack navigation by FDI, primary/permanent orientation, mixed-dentition positioning and selection of common surfaces. Check large text and landscape keyboard handling on phones. Test correction, invalidation, concurrent edits, cancellation and lock during a draft. Have a licensed dentist review the [clinical conventions](ODONTOGRAM.md) independently.
 
+## Release validation
+
+Build with `./gradlew :app:assembleRelease :app:lintRelease`. Keep the unsigned release and its mapping file outside source control. For a startup check, sign only a disposable copy with a temporary local test identity and install it in an empty release package on a test AVD. Verify the setup screen appears without a crash. Never reuse a temporary test identity for distribution. The debug instrumentation tests target the debug package.
+
+## Version 0.3.0 installed clinic → 0.4.0
+
+Only on the disposable airplane-mode AVD left by the preceding Milestone 3 fixture, install the new APKs with the matching debug key. Run the write phase exactly once. The runner checks patient identity, previous exams and corrections before billing a completed procedure. It records a partial payment, expense and appointment. The verify phase reopens the authenticated clinic after a force-stop and rechecks procedure linkage, balance, profit, appointment, patient isolation and lock. The Android platform renders PDF report and receipt bytes. The host suite checks CSV output separately.
+
+```sh
+runner=com.datazone.tooth.debug.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am instrument -w -e class com.datazone.tooth.InstalledUpgradeTest -e fictionalV3 write "$runner"
+adb shell am force-stop com.datazone.tooth.debug
+adb shell am instrument -w -e class com.datazone.tooth.InstalledUpgradeTest -e fictionalV3 verify "$runner"
+adb shell am instrument -w -e class com.datazone.tooth.RecoveryTest "$runner"
+```
+
+`RecoveryTest` uses two new temporary SQLCipher databases with different keys. It transfers a fictional patient, chart, invoice, payment, expense, attachment, audit trail and visit. It never clears the installed clinic. The separate host tests also check rollback on truncation and refuse to overwrite a populated clinic.
+
 ## Device checks before any pilot
 
 1. Start offline on a fresh device. Confirm that setup blocks invalid fields and duplicate PIN confirmation errors. Create a fictional clinic and check that the register starts empty.
@@ -57,3 +75,5 @@ On a physical tablet, verify crown and number hit testing, zoom and pan, TalkBac
 5. Check screen recording, screenshots, recents thumbnails, external displays, system backups and device transfers. Inspect application logs for disclosure using synthetic data. Confirm an invalid vault never silently initializes a new clinic.
 6. Rotate while editing. Check split-screen resizing, on-screen keyboard, large fonts, dark mode, TalkBack order and touch targets on Android 8 and current tablets. Measure PIN latency, memory, startup and searches on representative hardware.
 7. Validate low-storage failures, abrupt shutdowns, migrations, clock changes, key loss and recovery using disposable data. Document unresolved risks before authorizing a clinical pilot.
+8. Test biometric-only setup, PIN removal, adding a PIN and recovery from enrollment changes on a spare device. Verify the backup passphrase and restore onto a second device before simulating key loss.
+9. Reconcile manual charges and linked treatments, partial payments and reversals. Check USD and LBP separately. Check month-end repeats, date filters and overlapping visits. View and print PDFs, open CSV in the intended spreadsheet software and import a large receipt from each approved file provider. Validate page breaks and non-Latin names.

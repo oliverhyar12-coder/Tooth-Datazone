@@ -2,19 +2,19 @@
 
 **Native, offline dental clinic management for Android · Developed by Data Zone**
 
-Milestone 3 · 0.3.0 supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, analytics, or runtime network dependency.
+Version 0.4.0 supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, analytics, or runtime network dependency.
 
-> **Evaluation only. Use fictional records.** No backup or recovery system exists in this milestone. A lost PIN, device, or Keystore key can permanently strand all records. Uninstalling the app or clearing its storage can destroy them. See [Security and privacy](docs/SECURITY.md) before evaluation.
+> **Evaluation only. Use fictional records.** Make a passphrase-protected backup in **Settings** and rehearse recovery on a separate empty installation. A lost device, Keystore key or only unlock method can strand records created since the last usable backup. Uninstalling the app or clearing its storage can destroy them. See [Security and privacy](docs/SECURITY.md) before evaluation.
 
 ## What works
 
-- Set up a clinic, unlock with a local PIN, opt into strong device biometrics, change the PIN, set the idle timeout, or lock immediately.
+- Set up a clinic with a PIN, strong device biometrics or both. Configure the idle timeout or lock immediately. Keep a PIN fallback when possible.
 - The dashboard shows active and archived totals, registrations in the device’s current calendar month, and the five latest registrations. Monthly and recent lists include archived records, which retain their original registration dates. All counts start at zero.
 - Register a patient with a name, date of birth and phone number. Add gender, email, residential address and emergency contact when known. The app assigns a stable ID and registration date. Age is calculated from the birth date.
 - Search immediately by name, generated ID, formatted phone number or email. Switch between active and archived records. Sort by name, newest or oldest registration, or last update. Confirmation is required before archiving or restoring a record. Archived records are read-only.
 - Check potential duplicates before saving. The warning includes active and archived matches and the reason for each. Review the original record before overriding a warning for a genuine separate patient, such as a sibling sharing a phone number.
 - Review the overview, medical history and clinical notes in the profile. Blood type, allergies, chronic diseases, medications, previous surgeries and additional history are optional. An empty medical entry means **unknown**. Existing general notes appear under Clinical notes. Each notes or history field accepts up to 4,000 characters.
-- The patient register and selected profile share the screen on wide tablets. Phones use a single pane and bottom navigation. Edit clinic details and select a system, light or dark theme.
+- Wide tablets place the register beside the selected patient and use a sidebar. Smaller windows switch to single-pane pages with a floating navigation bar. Edit clinic details and select system, light or dark appearance. Translucent surfaces, adaptive dialog blur and motion follow Android capabilities.
 
 ## Interactive odontogram
 
@@ -26,7 +26,19 @@ The patient profile previews the latest dated exam, current findings and clinici
 
 See [Odontogram guide](docs/ODONTOGRAM.md) for the clinical assumptions, legend, surface mappings, architecture and validation requirements.
 
-**Planned sections** include treatments, appointments and payments. They are labelled in the overview and have no entry or storage functions in this build.
+## Finance and schedule
+
+- **Patient → Billing** creates a treatment invoice, optionally linked to a completed odontogram procedure. Record an initial payment or settle the remaining balance later. Open a payment to save or print a receipt.
+- **Finance** includes a searchable cash register, paid and outstanding charges, recurring expenses, custom expense categories, suppliers and image receipts. Entries retain revision history when edited, archived or restored.
+- **Dashboard** shows actual visits, completed procedures, recent activity, pending balances, income, expenses and monthly net profit. Reports support day, week, month, year and custom dates. Explore chart intervals and export PDF statements or CSV transactions.
+- **USD and LBP** have independent balances and totals. Change the currency selector to view the other ledger. There is no automatic conversion. Charges establish the amount due. Each payment counts once as income. Net profit equals collected income less posted expenses.
+- **Schedule** books patient visits, checks overlaps and keeps attended, missed and cancelled visits. It works offline with the local clock.
+
+See the [finance and scheduling guide](docs/FINANCE.md) for workflows, architecture and accounting assumptions. A separate treatment planning module remains outside this release.
+
+## Updating a test device
+
+Keep the same package and signing certificate. The system installer must offer an update for an installed build. If signatures differ, keep the existing installation intact. Version 0.3.0 has no export facility, so it needs a matching signed upgrade first. Version 0.4.0 can create an encrypted backup for restoration into a separate fresh clinic. Do a test restore and compare records before retiring any installation.
 
 ## Build
 
@@ -46,11 +58,11 @@ The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Run `./gradlew :ap
 
 | Location | Responsibility |
 | --- | --- |
-| `domain/` | Kotlin models, FDI anatomy, chart drafts, validation, repository contracts, security policies and JVM tests |
+| `domain/` | Kotlin models, FDI anatomy, chart drafts, validation, repository contracts, security policies, exact money arithmetic, calendar rules and JVM tests |
 | `app/src/main/java/com/datazone/tooth/core/` | Hilt bindings, Keystore and credential vault, date utilities |
 | `…/data/database/` | SQLCipher factory, Room entities, DAOs, database version and migration registry |
-| `…/data/repository/` | SQLCipher-backed repositories, the authenticated database lifetime and the DataStore sort preference |
-| `…/presentation/` | Session, patient and dental view models, Canvas odontogram, StateFlow, Navigation Compose and Material 3 |
+| `…/data/repository/` | SQLCipher-backed repositories, clinic backup, session lifetime and DataStore sort preference |
+| `…/presentation/` | Session, patient, chart and finance view models, Canvas, PDF and print adapters, Navigation Compose and glass Material 3 components |
 | `app/schemas/` | Exported Room schema history |
 | `app/src/test/`, `app/src/sharedTest/`, `app/src/androidTest/` | Robolectric, Compose, shared migration fixtures and on-device security tests |
 
@@ -64,8 +76,8 @@ The only value stored in Preferences DataStore is the sort option. Search terms,
 
 ## Schema changes
 
-Version 3 adds six linked tables for examination history, tooth positions and clinical revisions. The upgrade retains both earlier schemas and the existing database key. See [Room migrations](docs/MIGRATIONS.md) for the column defaults, indexes, integrity guarantees, and encrypted upgrade test. Keep all exported schemas in Git. Never uninstall to resolve an upgrade or signing error.
+Room version 4 adds six tables for ledger entries, revision history, expense categories, receipt images, finance preferences and appointments. The additive upgrade retains earlier patient and examination tables and the existing database key. See [Room migrations](docs/MIGRATIONS.md) for the column defaults, indexes, integrity guarantees, and encrypted upgrade test. Keep all exported schemas in Git. Never uninstall to resolve an upgrade or signing error.
 
 ## Verification
 
-See [Testing](docs/TESTING.md) for the checks, test-installation precautions and device matrix. UI assets include bundled [Manrope](app/src/main/assets/licenses/Manrope.txt) and selected [Lucide](app/src/main/assets/licenses/Lucide.txt) vectors. The local database uses [SQLCipher for Android](https://github.com/sqlcipher/sqlcipher-android).
+See [Testing](docs/TESTING.md) for test commands and precautions, and [Performance](docs/PERFORMANCE.md) for measured costs and remaining hardware work. UI assets include bundled [Manrope](app/src/main/assets/licenses/Manrope.txt) and selected [Lucide](app/src/main/assets/licenses/Lucide.txt) vectors. The local database uses [SQLCipher for Android](https://github.com/sqlcipher/sqlcipher-android).

@@ -75,4 +75,4 @@ Navigation Compose scopes a `DentalViewModel` to the open chart. Its StateFlow c
 
 A licensed dentist should verify the orientation and numbering of every quadrant, seven-code surface vocabulary, primary and mixed positions, missing-tooth replacement conventions, condition combinations, procedure status and comparison workflow. Review the symbols with clinicians who have colour-vision differences. Validate clinical completeness for local recordkeeping, including whole-exam corrections, authorship, sign-off, change retention and audit requirements. The app uses the device clock and a single shared clinic identity. Revision history has no independent trusted timestamp, signature or tamper-proof audit service.
 
-Use fictional records until these checks, secure backup and restore, independent security assessment and physical-device usability testing are complete. See [Security](SECURITY.md) and [Testing](TESTING.md).
+Use fictional records until these checks, independent validation of encrypted recovery, security assessment and physical-device usability testing are complete. See [Security](SECURITY.md) and [Testing](TESTING.md).

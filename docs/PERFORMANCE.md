@@ -1,0 +1,52 @@
+# Android performance review
+
+## Local measurements
+
+The same offline, software-emulated x86 Android 8.0 AVD held two synthetic patients and their historical chart. The app was stopped and started three times per version. Timing is Android Activity Manager’s first activity launch time. Memory is the first total PSS column from `dumpsys meminfo`, sampled nine seconds after each launch at the locked screen. The upgrade used the same debug signature and no app data reset.
+
+| Debug version | Cold launches, ms | Median, ms | PSS, KiB | Median, KiB |
+| --- | --- | ---: | --- | ---: |
+| 0.3.0 | 4,995 / 3,230 / 4,471 | 4,471 | 40,297 / 40,838 / 40,738 | 40,738 |
+| 0.4.0 evaluation build | 4,305 / 3,706 / 3,967 | 3,967 | 42,656 / 41,651 / 42,075 | 42,075 |
+
+Median startup was 504 ms lower in this small sample and median PSS was 1,337 KiB higher. Startup distributions overlap. The virtual CPU, software graphics, host scheduling, clock drift and small sample make this unsuitable for estimating user-facing speed or proving an improvement. These measurements preceded the final ledger controls and formatter reuse. They exclude PIN derivation, clinic unlock, database migration, the interactive dashboard and the optimized release build.
+
+The optimized, unsigned 0.4.0 release APK is approximately 10.1 MiB versus 17.4 MiB for 0.3.0, a decrease of about 42%. The debug download includes debugging support and remains larger. APK size excludes the installed database, user files, device compilation caches and backups.
+
+### Repeat on a test AVD
+
+```sh
+pkg=com.datazone.tooth.debug
+for attempt in 1 2 3; do
+  adb shell am start -S -W -n "$pkg/com.datazone.tooth.MainActivity"
+  sleep 9
+  adb shell dumpsys meminfo "$pkg"
+done
+adb shell am force-stop "$pkg"
+```
+
+## Index check
+
+A separate host experiment created the exported version 4 schema in in-memory SQLite 3.53.1 with 100,000 synthetic, evenly dated income and expense entries in two currencies and 50,000 short visits. Each median covers eleven warm reads including row retrieval. It compares the same database before and after creating the Room indexes. It excludes Room dispatch, SQLCipher, storage and UI overhead. Other build tasks were running on the host.
+
+| Read | Without secondary indexes | With indexes | Indexed plan |
+| --- | ---: | ---: | --- |
+| Latest 40 active USD entries, entry columns only | 13.38 ms | 0.04 ms | `index_entries_currency_archived_date_id` |
+| Active monthly USD sums grouped by date and category | 14.04 ms | 0.32 ms | `index_entries_currency_archived_date_id` |
+| One day of appointments joined to patient details | 2.94 ms | 0.02 ms | `index_appointments_date_start` |
+
+The comparison isolates specific index lookups. The production ledger additionally resolves patient names and linked payments. Actual query latency depends on the record mix, device and cache state.
+
+## Implementation and trade-offs
+
+- **Startup and battery.** The existing authentication gate delays opening SQLCipher until unlock. Dashboard flows run with lifecycle-aware subscribers. The minute clock stops when unobserved. Recurrence is computed on demand and posted by confirmation. There is no alarm, polling job, network synchronization or always-running service.
+- **Rendering.** Compose draws charts with Canvas using up to twelve time intervals and localized animation state. Amounts stay exact until coordinate conversion. Cards layer translucent colors directly. Supporting hardware can blur behind a dialog through Android’s cross-window API. The radius is capped at 48 px. Low-memory devices, power saving, disabled animations and unavailable blur support select a tinted fallback. This avoids copying or filtering the entire screen per card.
+- **Data access.** Indexes support scoped ledger and patient lookups, invoice payments, recurring series and calendar time windows. Cash totals aggregate by date and category before chart processing off the main thread. The ledger lazily composes 40-row increments. Patient queries use 50-row increments. Searching free text within a currency still scans matching rows. A very large patient history or all-time report can need substantial memory.
+- **Images and export.** Receipt images are sampled before decoding, compressed with a 700,000-byte limit and fetched separately from metadata. Backups authenticate a row at a time. Documents and reports use background dispatchers. A long export holds a database snapshot and can delay writers. PDF statements materialize rows for the selected period. Narrow the dates for large clinics.
+- **Packaging.** The release variant uses R8 optimization, code shrinking and resource shrinking. It remains unsigned. Keep the matching mapping file private for any signed release.
+
+## Hardware acceptance work
+
+1. Run release-like builds with stable signing and the same fixture on a maintained midrange phone and a high-refresh tablet. Test portrait, landscape, keyboard resize, split screen and reduced motion.
+2. Run AndroidX Macrobenchmark cold and warm starts, encrypted unlock, chart panning, scrolling the register, recording a payment and running a year report. Compare frame deadlines at 60, 90 and 120 Hz. Measure CPU, GPU overdraw, heap, GC, thermal throttling and power with and without dialog blur.
+3. Repeat with a large synthetic register, several years of payments and many image attachments. Inspect query plans, restore duration and peak disk use. Evaluate keyset pagination, full-text search and a custom Baseline Profile from measured hot paths. No custom Baseline Profile or frame-rate guarantee is included here.

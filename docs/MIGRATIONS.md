@@ -35,10 +35,27 @@ Foreign keys protect each relationship. An additional composite foreign key ties
 
 `LocalDentalRepository` checks the patient is active and the exam belongs to that patient inside the write transaction. It compares the last change ID with the version the editor opened, validates all requested changes against that snapshot, and then inserts all revisions, surfaces and notes together. An invalid or stale change rejects the batch. The DAO exposes no destructive chart operations. This is application-level revision history, without cryptographic integrity guarantees against privileged database modification.
 
+## Version 3 → 4
+
+Room generates the additive migration from the exported version 3 and 4 schemas. It introduces six empty tables. Existing patients, archived records, chart revisions, local credentials and database encryption are unchanged. There are no initial financial postings.
+
+| Table | Data and safeguards |
+| --- | --- |
+| `entries` | Generated ID, kind, currency, amount in minor units, date, method, description, supplier, cadence, revision and archive flag. Optional foreign keys reference a patient, invoice, original recurring expense, completed clinical condition and receipt. Indexes cover all links, currency with archive and date, patient with currency and date, and active recurrence. Unique series ID and occurrence prevent double posting. |
+| `entry_history` | Timestamped snapshots keyed by entry ID and revision. Foreign keys to the ledger and original image preserve the audit trail. |
+| `receipts` | Compressed JPEG bytes with generated IDs. List queries leave image bytes out. |
+| `expense_categories` | Custom names keyed by a locale-independent lowercase value. Built-in categories ship with the application. |
+| `finance_preferences` | Singleton currency selection. A missing row defaults to USD. |
+| `appointments` | Patient foreign key, local date, start and duration in minutes, visit reason, status and revision. Indexed by date and start, patient and date, and status with date and start. |
+
+A single Room transaction validates identity, currency, treatment link, invoice capacity and revision, then posts the charge, any initial payment and audit snapshots. Payment rows point to charges. Totals exclude archived entries and count only cash movements. Outstanding balances include archived patients so archiving a patient cannot erase a debt. Appointment overlap checks and writes also share a transaction. No chart edit implicitly changes a financial entry.
+
+The logical backup format is specific to schema 4. New columns or tables require a compatible reader and recovery test as well as a Room migration. Backup recovery never copies a device credential or imports executable SQL.
+
 ## Testing and failure handling
 
-The shared `verifyUpgrade` fixture constructs a version 1 or 2 database from the corresponding exported JSON. It seeds active and archived patients, clinic and preferences, opens version 3, checks the old data and ID sequence, writes patient and chart fields and checks persistence after closing and reopening. It runs with framework SQLite in Robolectric and with SQLCipher in `EncryptedUpgradeTest`. [Testing](TESTING.md) also covers updating disposable installations of versions 1 and 2 without clearing them.
+The shared `verifyUpgrade` fixture constructs a version 1, 2 or 3 database from the corresponding exported JSON. It seeds active and archived patients, clinic and preferences, opens version 4, checks the old data and ID sequence, writes patient, chart and billing fields and checks persistence after closing and reopening. It runs with framework SQLite in Robolectric and with SQLCipher in `EncryptedUpgradeTest`. [Testing](TESTING.md) also covers updating disposable installations of versions 1, 2 and 3 without clearing them.
 
-On a failed upgrade, preserve the device, database, vault and signing identity. Investigate the error on a disposable reproduction. Do not clear app storage, remove a key, reinstall an older build or construct a replacement clinic. No independent restore mechanism exists yet.
+On a failed upgrade, preserve the device, database, vault and signing identity. Investigate the error on a disposable reproduction. Do not clear app storage, remove a key, reinstall an older build or construct a replacement clinic. A previously verified version 4 backup can be restored on a separate empty installation. It cannot recover later changes.
 
 For a future change, increment the version, register an explicit migration, commit the new KSP export alongside earlier schemas and exercise each supported path on encrypted fixtures. Records belonging to a patient can reference `patients.id` through indexed foreign keys. Archiving must preserve associated data.
