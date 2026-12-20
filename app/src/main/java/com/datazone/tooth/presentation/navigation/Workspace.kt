@@ -29,6 +29,8 @@ import com.datazone.tooth.presentation.auth.Gate
 import com.datazone.tooth.presentation.auth.SessionViewModel
 import com.datazone.tooth.presentation.components.*
 import com.datazone.tooth.presentation.dashboard.Dashboard
+import com.datazone.tooth.presentation.chart.DentalViewModel
+import com.datazone.tooth.presentation.chart.DentalWorkspace
 import com.datazone.tooth.domain.PatientQuery
 import com.datazone.tooth.presentation.patients.PatientDirectory
 import com.datazone.tooth.presentation.patients.PatientEditor
@@ -56,7 +58,7 @@ fun Workspace(
     }
     DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-        val patients = viewModel { PatientsViewModel(open.patients, session.sortPreference) }
+        val patients = viewModel { PatientsViewModel(open.patients, session.sortPreference, open.dental) }
         val nav = rememberNavController()
         val entry by nav.currentBackStackEntryAsState()
         val route = entry?.destination?.route ?: Section.HOME.route
@@ -65,7 +67,7 @@ fun Workspace(
             "settings" -> Section.SETTINGS
             else -> Section.HOME
         }
-        val editing = route.endsWith("/edit") || route.endsWith("/add") || route.endsWith("/pin")
+        val editing = route.endsWith("/edit") || route.endsWith("/add") || route.endsWith("/pin") || route.endsWith("/chart")
         fun go(next: Section) {
             if (next == Section.PATIENTS) patients.select(null)
             if (next == Section.HOME) {
@@ -120,7 +122,21 @@ fun Workspace(
                             }
                         }
                         composable(Section.PATIENTS.route) {
-                            PatientDirectory(patients, ::add, ::edit)
+                            PatientDirectory(patients, ::add, ::edit) { id, exam ->
+                                patients.select(id)
+                                nav.navigate("patients/$id/$exam/chart") { launchSingleTop = true }
+                            }
+                        }
+                        composable(
+                            "patients/{id}/{exam}/chart",
+                            listOf(navArgument("id") { type = NavType.LongType }, navArgument("exam") { type = NavType.LongType }),
+                        ) { destination ->
+                            val args = checkNotNull(destination.arguments)
+                            val exam = args.getLong("exam")
+                            val chart = viewModel {
+                                DentalViewModel(args.getLong("id"), open.patients, open.dental, exam.takeIf { it > 0 })
+                            }
+                            DentalWorkspace(chart, startNew = exam < 0, back = ::back)
                         }
                         composable("patients/add") {
                             PatientEditor(null, ProfileSection.OVERVIEW, patients, ::back, ::details)

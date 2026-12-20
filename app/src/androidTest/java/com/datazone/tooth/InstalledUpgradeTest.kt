@@ -10,6 +10,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.datazone.tooth.domain.*
+import com.datazone.tooth.domain.chart.*
+import java.time.LocalDate
 import com.datazone.tooth.presentation.auth.Gate
 import com.datazone.tooth.presentation.auth.SessionViewModel
 import kotlinx.coroutines.flow.first
@@ -21,14 +23,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Only for the disposable v1 DeviceSecurityTest clinic. Run the two phases as
+ * Only for disposable v1 and v2 fictional clinics. Run the two phases as
  * separate instrumentation processes, with an explicit force-stop in between.
  */
 @RunWith(AndroidJUnit4::class)
 class InstalledUpgradeTest {
     @Test fun upgradeInAirplaneMode() = runBlocking {
-        val phase = InstrumentationRegistry.getArguments().getString("fictionalV1")
-        assumeTrue(phase == "write" || phase == "verify")
+        val args = InstrumentationRegistry.getArguments()
+        val phase = args.getString("fictionalV1")
+        val chartPhase = args.getString("fictionalV2")
+        assumeTrue(listOfNotNull(phase, chartPhase).singleOrNull() in listOf("write", "verify"))
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertEquals(1, Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON))
         assertEquals(PackageManager.PERMISSION_DENIED, context.checkSelfPermission(Manifest.permission.INTERNET))
@@ -71,11 +75,45 @@ class InstalledUpgradeTest {
             assertEquals(updated, repo.find(record.id).first()!!.info)
             assertEquals(listOf(record.id, 1L), repo.patients(PatientQuery(order = SortOrder.NAME)).first().map { it.id })
             assertEquals(record.id, repo.recent().first().first().id)
+            if (chartPhase != null) {
+                check(repo.count().first() == 2L)
+                checkDentalUpgrade(session.dental, record.id, chartPhase)
+            }
             scenario.moveToState(Lifecycle.State.CREATED)
             assertTrue(vm.gate.value is Gate.Locked)
             scenario.moveToState(Lifecycle.State.RESUMED)
             assertTrue(vm.gate.value is Gate.Locked)
         }
         Unit
+    }
+
+    private suspend fun checkDentalUpgrade(repo: DentalRepository, patientId: Long, phase: String) {
+        val original = Finding(Condition.CARIES, setOf(Face.M, Face.O), notes = "Synthetic observation", attention = true)
+        val revised = original.copy(faces = setOf(Face.D, Face.O))
+        val done = Finding(Condition.FILLING, setOf(Face.M), RecordType.COMPLETED)
+        if (phase == "write") {
+            check(repo.exams(patientId).first().isEmpty())
+            val first = repo.create(patientId, LocalDate.now().minusDays(1), Dentition.PERMANENT, "Earlier")
+            repo.save(patientId, first, 0, listOf(Change(16, Finding(Condition.HEALTHY))))
+            val second = repo.create(patientId, LocalDate.now(), Dentition.MIXED, "Test exam")
+            repo.save(patientId, second, 0, listOf(Change(16, original), Change(55, done)))
+            val rows = repo.revisions(patientId, second).first()
+            repo.save(patientId, second, rows.last().id, listOf(
+                Change(16, revised, ChangeKind.CORRECT, rows.first().id, "Test surface correction"),
+            ))
+        }
+        val exams = repo.exams(patientId).first()
+        assertEquals(2, exams.size)
+        val latest = exams.first()
+        assertEquals(2, latest.count)
+        assertEquals(listOf(16), latest.attention)
+        val rows = repo.revisions(patientId, latest.id).first()
+        assertEquals(original, rows.first().finding)
+        assertEquals(listOf(done, revised), rows.active().map { it.finding })
+        assertEquals(rows.first().id, rows.last().change.previousId)
+        assertEquals("Test surface correction", rows.last().change.reason)
+        assertEquals(Condition.HEALTHY, repo.revisions(patientId, exams.last().id).first().single().finding?.condition)
+        assertTrue(repo.exams(1).first().isEmpty())
+        assertTrue(repo.revisions(1, latest.id).first().isEmpty())
     }
 }

@@ -27,7 +27,9 @@ import com.datazone.tooth.domain.*
 import com.datazone.tooth.presentation.components.*
 
 @Composable
-fun PatientDirectory(vm: PatientsViewModel, add: () -> Unit, edit: (Long, ProfileSection) -> Unit) {
+fun PatientDirectory(
+    vm: PatientsViewModel, add: () -> Unit, edit: (Long, ProfileSection) -> Unit, chart: (Long, Long) -> Unit,
+) {
     val selection by vm.selection.collectAsStateWithLifecycle()
     val result by vm.results.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
@@ -56,7 +58,7 @@ fun PatientDirectory(vm: PatientsViewModel, add: () -> Unit, edit: (Long, Profil
                     label = "Patient profile",
                 ) { id ->
                     if (id != null) {
-                        PatientRecord(id, vm, if (split) null else ({ vm.select(null) }), edit)
+                        PatientRecord(id, vm, if (split) null else ({ vm.select(null) }), edit, chart)
                     } else if (result is Load.Reading) {
                         Loading()
                     } else {

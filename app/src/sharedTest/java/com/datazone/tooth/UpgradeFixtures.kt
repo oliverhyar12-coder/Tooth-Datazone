@@ -8,6 +8,8 @@ import com.datazone.tooth.data.database.ToothDatabase
 import com.datazone.tooth.data.repository.LocalClinicRepository
 import com.datazone.tooth.data.repository.LocalPatientRepository
 import com.datazone.tooth.domain.*
+import com.datazone.tooth.domain.chart.*
+import com.datazone.tooth.data.repository.LocalDentalRepository
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
@@ -17,15 +19,17 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.junit.Assert.*
 
+const val SCHEMA_V2 = "com.datazone.tooth.data.database.ToothDatabase/2.json"
 const val SCHEMA_V1 = "com.datazone.tooth.data.database.ToothDatabase/1.json"
 
 /** Exercise the same migration with platform SQLite locally and SQLCipher on a device. */
-suspend fun verifyV1Upgrade(context: Context, schema: String, factory: SupportSQLiteOpenHelper.Factory) {
+suspend fun verifyUpgrade(context: Context, schema: String, factory: SupportSQLiteOpenHelper.Factory) {
     val name = "upgrade-${UUID.randomUUID()}.db"
-    val v1 = JSONObject(schema).getJSONObject("database")
-    val callback = object : SupportSQLiteOpenHelper.Callback(1) {
+    val source = JSONObject(schema).getJSONObject("database")
+    val version = source.getInt("version")
+    val callback = object : SupportSQLiteOpenHelper.Callback(version) {
         override fun onCreate(db: SupportSQLiteDatabase) {
-            val entities = v1.getJSONArray("entities")
+            val entities = source.getJSONArray("entities")
             for (i in 0 until entities.length()) {
                 val table = entities.getJSONObject(i)
                 fun execute(sql: String) = db.execSQL(sql.replace("\${TABLE_NAME}", table.getString("tableName")))
@@ -33,7 +37,7 @@ suspend fun verifyV1Upgrade(context: Context, schema: String, factory: SupportSQ
                 val indices = table.optJSONArray("indices") ?: continue
                 for (j in 0 until indices.length()) execute(indices.getJSONObject(j).getString("createSql"))
             }
-            val setup = v1.getJSONArray("setupQueries")
+            val setup = source.getJSONArray("setupQueries")
             for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
             db.execSQL("INSERT INTO clinic VALUES (1,1,2,'Sample Dental','Test Dentist','2025550198','Sample Street')")
             db.execSQL("INSERT INTO app_settings VALUES (1,1,2,'DARK',10)")
@@ -47,8 +51,11 @@ suspend fun verifyV1Upgrade(context: Context, schema: String, factory: SupportSQ
                     (15,'test two','2025550101','2025-01-01',0,100,200,
                      'Test Two','1980-02-01','UNSPECIFIED','2025550101','','','')
             """)
+            if (version == 2) {
+                db.execSQL("UPDATE patients SET allergies='Test allergy', bloodType='B_POS' WHERE id=15")
+            }
         }
-        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = error("Expected v1")
+        override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = error("Unexpected source version")
     }
     fun open() = Room.databaseBuilder(context, ToothDatabase::class.java, name)
         .openHelperFactory(factory)
@@ -57,7 +64,7 @@ suspend fun verifyV1Upgrade(context: Context, schema: String, factory: SupportSQ
     withContext(Dispatchers.IO) {
         try {
             factory.create(SupportSQLiteOpenHelper.Configuration.builder(context).name(name).callback(callback).build())
-                .use { assertEquals(1, it.writableDatabase.version) }
+                .use { assertEquals(version, it.writableDatabase.version) }
             val info = PatientInfo(
                 "Sample Patient", "1985-04-01", Gender.OTHER, "202-555-0100", "Test Lane", "Test contact", "Original note",
             )
@@ -66,8 +73,13 @@ suspend fun verifyV1Upgrade(context: Context, schema: String, factory: SupportSQ
                 allergies = "Example allergy", chronicDiseases = "Condition", medications = "Sample medication",
                 surgeries = "Sample procedure", medicalHistory = "Previous history", notes = "Updated note",
             )
+            val sample = Finding(Condition.CARIES, setOf(Face.O, Face.P), notes = "Test note", attention = true)
             open().useDatabase { db ->
                 val repo = LocalPatientRepository(db)
+                val dental = LocalDentalRepository(db)
+                assertTrue(dental.exams(15).first().isEmpty())
+                val examId = dental.create(15, LocalDate.of(2025, 2, 10), Dentition.MIXED, "Sample exam")
+                dental.save(15, examId, 0, listOf(Change(26, sample), Change(55, Finding(Condition.CROWN))))
                 val clinic = LocalClinicRepository(db)
                 assertEquals(2L, repo.count().first())
                 assertEquals("Sample Dental", clinic.observeClinic().first().name)
@@ -89,7 +101,18 @@ suspend fun verifyV1Upgrade(context: Context, schema: String, factory: SupportSQ
                 assertEquals(3L, repo.count().first())
                 assertEquals(7L, repo.patients(PatientQuery("EXAMPLE@")).first().single().id)
                 assertEquals(7L, repo.patients(PatientQuery(order = SortOrder.OLDEST)).first().first().id)
-                assertEquals(2, db.openHelper.readableDatabase.version)
+                val dental = LocalDentalRepository(db)
+                val saved = dental.exams(15).first().single()
+                assertEquals("Sample exam", saved.note)
+                assertEquals(2, saved.count)
+                assertEquals(listOf(26), saved.attention)
+                assertEquals(sample, dental.revisions(15, saved.id).first().first().finding)
+                assertTrue(dental.exams(7).first().isEmpty())
+                if (version == 2) {
+                    assertEquals("Test allergy", repo.find(15).first()!!.info.allergies)
+                    assertEquals(BloodType.B_POS, repo.find(15).first()!!.info.bloodType)
+                }
+                assertEquals(3, db.openHelper.readableDatabase.version)
             }
         } finally {
             context.deleteDatabase(name)

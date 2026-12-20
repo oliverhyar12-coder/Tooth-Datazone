@@ -2,7 +2,7 @@
 
 **Native, offline dental clinic management for Android · Developed by Data Zone**
 
-Milestone 2 · 0.2.0 supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, analytics, or runtime network dependency.
+Milestone 3 · 0.3.0 supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, analytics, or runtime network dependency.
 
 > **Evaluation only. Use fictional records.** No backup or recovery system exists in this milestone. A lost PIN, device, or Keystore key can permanently strand all records. Uninstalling the app or clearing its storage can destroy them. See [Security and privacy](docs/SECURITY.md) before evaluation.
 
@@ -16,7 +16,17 @@ Milestone 2 · 0.2.0 supports one dentist and one clinic per installation. The a
 - Review the overview, medical history and clinical notes in the profile. Blood type, allergies, chronic diseases, medications, previous surgeries and additional history are optional. An empty medical entry means **unknown**. Existing general notes appear under Clinical notes. Each notes or history field accepts up to 4,000 characters.
 - The patient register and selected profile share the screen on wide tablets. Phones use a single pane and bottom navigation. Edit clinic details and select a system, light or dark theme.
 
-**Planned sections** include the dental chart, treatments, appointments and payments. They are labelled in the overview and have no entry or storage functions in this build.
+## Interactive odontogram
+
+The patient profile previews the latest dated exam, current findings and clinician flags. Choose **New exam** to start or **Open chart** to review findings. On landscape tablets the chart sits between the examination timeline and the selected tooth. Smaller windows stack the chart and details. **Select by FDI** and zoom controls supplement touch gestures.
+
+- Record permanent, primary or mixed dentition with FDI numbering. Select one or several teeth, then record whole-tooth or surface-specific findings. The clinician chooses the observation or completed procedure status and any attention flag.
+- A new exam starts unassessed. Review the selected tooth’s previous findings, compare a historical chart with the most recent one, or select a different patient’s chart through that patient’s profile.
+- **Apply finding** stages an edit. **Undo** reverses the last unsaved action. **Save** reviews and commits the batch. Correcting or invalidating an entry preserves the original and records a reason. Archiving a patient retains the chart history.
+
+See [Odontogram guide](docs/ODONTOGRAM.md) for the clinical assumptions, legend, surface mappings, architecture and validation requirements.
+
+**Planned sections** include treatments, appointments and payments. They are labelled in the overview and have no entry or storage functions in this build.
 
 ## Build
 
@@ -36,11 +46,11 @@ The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Run `./gradlew :ap
 
 | Location | Responsibility |
 | --- | --- |
-| `domain/` | Kotlin models, repository contracts, validation, idle and retry policies, JVM tests |
+| `domain/` | Kotlin models, FDI anatomy, chart drafts, validation, repository contracts, security policies and JVM tests |
 | `app/src/main/java/com/datazone/tooth/core/` | Hilt bindings, Keystore and credential vault, date utilities |
 | `…/data/database/` | SQLCipher factory, Room entities, DAOs, database version and migration registry |
 | `…/data/repository/` | SQLCipher-backed repositories, the authenticated database lifetime and the DataStore sort preference |
-| `…/presentation/` | Session and patient view models, StateFlow, Navigation Compose, screens, components and Material 3 theme |
+| `…/presentation/` | Session, patient and dental view models, Canvas odontogram, StateFlow, Navigation Compose and Material 3 |
 | `app/schemas/` | Exported Room schema history |
 | `app/src/test/`, `app/src/sharedTest/`, `app/src/androidTest/` | Robolectric, Compose, shared migration fixtures and on-device security tests |
 
@@ -54,7 +64,7 @@ The only value stored in Preferences DataStore is the sort option. Search terms,
 
 ## Schema changes
 
-Version 2 extends the original patient table in place. See [Room migrations](docs/MIGRATIONS.md) for the column defaults, indexes, integrity guarantees, and encrypted upgrade test. Keep all exported schemas in Git. Never uninstall to resolve an upgrade or signing error.
+Version 3 adds six linked tables for examination history, tooth positions and clinical revisions. The upgrade retains both earlier schemas and the existing database key. See [Room migrations](docs/MIGRATIONS.md) for the column defaults, indexes, integrity guarantees, and encrypted upgrade test. Keep all exported schemas in Git. Never uninstall to resolve an upgrade or signing error.
 
 ## Verification
 

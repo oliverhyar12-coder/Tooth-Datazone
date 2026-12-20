@@ -3,6 +3,7 @@ package com.datazone.tooth.presentation.patients
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.datazone.tooth.domain.*
+import com.datazone.tooth.domain.chart.DentalRepository
 import java.io.IOException
 import java.time.LocalDate
 import java.time.YearMonth
@@ -24,6 +25,7 @@ data class Overview(val stats: PatientStats, val recent: List<PatientSummary>)
 class PatientsViewModel(
     private val patients: PatientRepository,
     private val preference: SortPreference,
+    private val dental: DentalRepository,
 ) : ViewModel() {
     private val refresh = MutableStateFlow(0)
     private val _query = MutableStateFlow(PatientQuery())
@@ -73,6 +75,10 @@ class PatientsViewModel(
     val results = query.flatMapLatest { filter ->
         observe { patients.patients(filter.copy(limit = filter.limit + 1)) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000), Load.Reading)
+
+    fun examinations(id: Long) = observe { dental.exams(id) }
+
+    fun preview(id: Long, examId: Long) = observe { dental.preview(id, examId) }
 
     fun find(id: Long) = observe { patients.find(id) }
 

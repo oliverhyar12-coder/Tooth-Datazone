@@ -18,9 +18,26 @@ The migration uses additive `ALTER TABLE` statements. It preserves the table, ge
 
 Four new indexes cover `emailKey`, `birthDate`, `(registered, id)` and `(archived, registered, id)`. Existing phone, name, archive and modification indexes remain. Duplicate detection considers equal phone digits, a matching nonempty normalized email, or matching normalized name and birth date. It excludes the current ID on edit. No unique contact constraint prevents separate family members from sharing details. ID is the tie breaker for same-day registrations. Arbitrary substring search uses bound parameters and may scan the matching archive partition. Measure latency with representative volumes before scaling.
 
+## Version 2 → 3
+
+The KSP-generated `@AutoMigration(from = 2, to = 3)` on `ToothDatabase` creates six tables and their indexes. The generated migration uses the version 2 export as input. The existing manual 1 → 2 migration remains registered so version 1 upgrades use both steps in order. The original patient, clinic and settings tables retain their data and keys. A migrated patient has no invented examinations or findings.
+
+| Table | Key and relationship | Contents |
+| --- | --- | --- |
+| `dental_exams` | Generated ID, indexed by patient, exam date and ID | Local ISO date, dentition, creation time and initial examination note |
+| `exam_teeth` | Generated ID, unique examination and FDI number | The 20, 32 or 52 positions for that examination |
+| `dental_changes` | Generated ID, indexed by tooth and ID, optional unique predecessor | Immutable action, reason and device timestamp in epoch milliseconds |
+| `clinical_conditions` | One-to-one with a change, keyed by change ID | Clinical code, observation or completed procedure, attention flag |
+| `finding_surfaces` | Composite key of change ID and face | One row per surface. Zero rows means whole tooth |
+| `dental_notes` | One-to-one with a clinical condition | Optional clinical text for that version |
+
+Foreign keys protect each relationship. An additional composite foreign key ties a successor to the same examination tooth as its predecessor. A unique predecessor index prevents branching. A new observation has no predecessor. Editing and correcting create a successor. Invalidation adds a terminal event without a clinical condition. Active findings are condition-bearing revisions with no successor. Entries are ordered by generated ID within an exam so equal timestamps and clock changes do not affect ordering.
+
+`LocalDentalRepository` checks the patient is active and the exam belongs to that patient inside the write transaction. It compares the last change ID with the version the editor opened, validates all requested changes against that snapshot, and then inserts all revisions, surfaces and notes together. An invalid or stale change rejects the batch. The DAO exposes no destructive chart operations. This is application-level revision history, without cryptographic integrity guarantees against privileged database modification.
+
 ## Testing and failure handling
 
-The shared `verifyV1Upgrade` fixture constructs a version 1 database from the original exported JSON. It seeds active and archived patients, clinic and preferences, opens version 2, checks the old data and ID sequence, changes every new field and checks persistence after closing and reopening. It runs with framework SQLite in Robolectric and with SQLCipher in `EncryptedUpgradeTest`. [Testing](TESTING.md) also covers updating a disposable installed version 1 app without clearing it.
+The shared `verifyUpgrade` fixture constructs a version 1 or 2 database from the corresponding exported JSON. It seeds active and archived patients, clinic and preferences, opens version 3, checks the old data and ID sequence, writes patient and chart fields and checks persistence after closing and reopening. It runs with framework SQLite in Robolectric and with SQLCipher in `EncryptedUpgradeTest`. [Testing](TESTING.md) also covers updating disposable installations of versions 1 and 2 without clearing them.
 
 On a failed upgrade, preserve the device, database, vault and signing identity. Investigate the error on a disposable reproduction. Do not clear app storage, remove a key, reinstall an older build or construct a replacement clinic. No independent restore mechanism exists yet.
 

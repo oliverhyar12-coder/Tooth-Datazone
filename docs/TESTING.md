@@ -1,4 +1,4 @@
-# Milestone 2 verification
+# Milestone 3 verification
 
 All fixtures are fictional. Run emulator checks on a fresh disposable test AVD. Never install development APKs over a clinic’s only copy of its records.
 
@@ -6,8 +6,8 @@ All fixtures are fictional. Run emulator checks on a fresh disposable test AVD. 
 
 | Command | Coverage |
 | --- | --- |
-| `./gradlew :domain:test` | Age boundaries, optional medical values, email, dates and field validation, new PIN policy, clock handling, escalating throttling and the idle deadline |
-| `./gradlew :app:testDebugUnitTest` | Room migration and persistence, duplicate and stale write handling, dashboard totals, DataStore, patient updates, sorting, search, archiving, PIN wrapping, tampering, restart, interrupted setup, idle lock and Compose flows |
+| `./gradlew :domain:test` | All 52 FDI positions, valid surfaces, mixed selection, draft validation, age boundaries, optional medical values, email, dates and field validation, new PIN policy, clock handling, escalating throttling and the idle deadline |
+| `./gradlew :app:testDebugUnitTest` | Both Room upgrade paths, chart isolation, optimistic concurrency, revision history, zoom geometry, tablet and phone chart interactions, duplicate and stale write handling, dashboard totals, DataStore, patient updates, sorting, search, archiving, PIN wrapping, tampering, restart, interrupted setup, idle lock and Compose flows |
 | `./gradlew :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest :app:lint :app:lintRelease` | Packaging, Android test compilation, release verification and static checks |
 | `./gradlew :app:connectedDebugAndroidTest` | Real Android Keystore API, SQLCipher database creation and schema migration, encrypted header check, invalid and valid PIN, archive and restore, secure-window flag, background and resume lock |
 
@@ -17,7 +17,7 @@ The Compose tests use a 390 × 840 dp phone, a 720 × 1080 dp portrait tablet, a
 
 ## In-place upgrade in airplane mode
 
-`EncryptedUpgradeTest` uses the exported version 1 schema in a temporary, independently keyed database and removes only its own file. For a process restart test, `InstalledUpgradeTest` is opt-in. Run it **only** on a disposable AVD containing the fictional clinic left by the Milestone 1 `DeviceSecurityTest`. It attempts the fixture PIN, verifies the expected clinic and original patient before writing, then leaves a second synthetic patient on the AVD. All other installations should skip this test. Use the same debug signing identity for both versions. Set airplane mode and disable Wi-Fi before running the following from the repository root.
+`EncryptedUpgradeTest` exercises both exported source schemas in temporary, independently keyed databases and removes only its own files. For a process restart test, `InstalledUpgradeTest` is opt-in. Run it **only** on a disposable AVD containing the fictional clinic left by the Milestone 1 `DeviceSecurityTest`. It attempts the fixture PIN, verifies the expected clinic and original patient before writing, then leaves a second synthetic patient on the AVD. All other installations should skip this test. Use the same debug signing identity for both versions. Set airplane mode and disable Wi-Fi before running the following from the repository root.
 
 ```sh
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
@@ -31,6 +31,22 @@ adb shell am instrument -w -e class com.datazone.tooth.InstalledUpgradeTest -e f
 ```
 
 Check that all three invocations pass. The two installed-app phases use the activity, authentication view model, and actual encrypted repositories. They verify a locked start, successful unlock, the previous general note, registration and clinical edits, archived search and duplicate checks, restore, sorting, restart persistence and background lock. Compose interactions are tested separately in Robolectric. Do not use the write phase a second time on an already modified fixture.
+
+## Milestone 2 installed clinic → Milestone 3
+
+On a disposable offline test AVD with the two fictional records from the Milestone 2 installed upgrade check, build and install the new app and test APKs using the same debug key and the install commands above. Use only the fixture AVD, as the test attempts the fixture PIN. Use these arguments in place of `fictionalV1`.
+
+```sh
+runner=com.datazone.tooth.debug.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am instrument -w -e class com.datazone.tooth.EncryptedUpgradeTest "$runner"
+adb shell am instrument -w -e class com.datazone.tooth.InstalledUpgradeTest -e fictionalV2 write "$runner"
+adb shell am force-stop com.datazone.tooth.debug
+adb shell am instrument -w -e class com.datazone.tooth.InstalledUpgradeTest -e fictionalV2 verify "$runner"
+```
+
+The write phase first verifies the existing clinic and patient details. It adds two exams, a completed procedure and a surface correction. The verify phase reauthenticates, checks the previous and current charts, reason, predecessor link, flags, patient isolation and background lock. Only the verify phase is safe to repeat against the resulting fixture. Use the default fresh-install test separately on a blank disposable AVD.
+
+On a physical tablet, verify crown and number hit testing, zoom and pan, TalkBack navigation by FDI, primary/permanent orientation, mixed-dentition positioning and selection of common surfaces. Check large text and landscape keyboard handling on phones. Test correction, invalidation, concurrent edits, cancellation and lock during a draft. Have a licensed dentist review the [clinical conventions](ODONTOGRAM.md) independently.
 
 ## Device checks before any pilot
 

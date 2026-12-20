@@ -9,6 +9,7 @@ import com.datazone.tooth.data.repository.SessionGateway
 import com.datazone.tooth.domain.Clinic
 import com.datazone.tooth.domain.IdleTimer
 import com.datazone.tooth.domain.PatientRepository
+import com.datazone.tooth.domain.chart.DentalRepository
 import com.datazone.tooth.domain.Preferences
 import com.datazone.tooth.domain.SortPreference
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -37,6 +38,7 @@ sealed interface Gate {
         val clinic: Clinic,
         val preferences: Preferences,
         val biometric: Boolean,
+        val dental: DentalRepository,
     ) : Gate
 }
 
@@ -99,7 +101,7 @@ class SessionViewModel @Inject constructor(
                     }.collect { (clinic, prefs) ->
                         if (session !== live) return@collect
                         val enabled = (_gate.value as? Gate.Open)?.biometric ?: biometric
-                        _gate.value = Gate.Open(live.patients, clinic, prefs, enabled)
+                        _gate.value = Gate.Open(live.patients, clinic, prefs, enabled, live.dental)
                         scheduleLock(prefs)
                     }
                 } catch (cancel: CancellationException) {

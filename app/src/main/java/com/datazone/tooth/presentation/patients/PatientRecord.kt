@@ -15,6 +15,7 @@ import com.datazone.tooth.core.util.display
 import com.datazone.tooth.core.util.displayDate
 import com.datazone.tooth.core.util.displayTimestamp
 import com.datazone.tooth.domain.*
+import com.datazone.tooth.domain.chart.Exam
 import com.datazone.tooth.presentation.components.*
 
 enum class ProfileSection(val label: String) {
@@ -22,7 +23,10 @@ enum class ProfileSection(val label: String) {
 }
 
 @Composable
-fun PatientRecord(id: Long, vm: PatientsViewModel, back: (() -> Unit)?, edit: (Long, ProfileSection) -> Unit) {
+fun PatientRecord(
+    id: Long, vm: PatientsViewModel, back: (() -> Unit)?, edit: (Long, ProfileSection) -> Unit,
+    chart: (Long, Long) -> Unit,
+) {
     val record by remember(id, vm) { vm.find(id) }.collectAsStateWithLifecycle(Load.Reading)
     val saving by vm.saving.collectAsStateWithLifecycle()
     val error by vm.error.collectAsStateWithLifecycle()
@@ -108,6 +112,7 @@ fun PatientRecord(id: Long, vm: PatientsViewModel, back: (() -> Unit)?, edit: (L
                         }
                     }
                 }
+                if (section == ProfileSection.OVERVIEW) DentalSummary(patient, vm) { chart(id, it) }
                 Panel(padding = 0.dp) {
                     SecondaryTabRow(selectedTabIndex = section.ordinal, containerColor = colors.surface) {
                         ProfileSection.entries.forEach { tab ->
@@ -202,7 +207,7 @@ private fun MedicalDetails(info: PatientInfo) {
 private fun PlannedSections() {
     Panel {
         listOf(
-            "Dental chart" to R.drawable.ic_stethoscope, "Treatments" to R.drawable.ic_clipboard_list,
+            "Treatments" to R.drawable.ic_clipboard_list,
             "Appointments" to R.drawable.ic_calendar_days, "Payments" to R.drawable.ic_receipt_text,
         ).forEach { (title, icon) ->
             Row(
@@ -212,6 +217,77 @@ private fun PlannedSections() {
                 Glyph(icon, 20.dp, colors.onSurfaceVariant)
                 Text(title, Modifier.weight(1f), style = type.titleMedium)
                 Text("Planned", color = colors.onSurfaceVariant, style = type.labelMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DentalSummary(patient: Patient, vm: PatientsViewModel, open: (Long) -> Unit) {
+    val result by remember(vm, patient.id) { vm.examinations(patient.id) }
+        .collectAsStateWithLifecycle(Load.Reading)
+    var expanded by remember(patient.id) { mutableStateOf(false) }
+    Panel(padding = 16.dp) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Glyph(R.drawable.ic_stethoscope, 21.dp, colors.primary)
+            Spacer(Modifier.width(10.dp))
+            Text("Dental chart", Modifier.weight(1f), style = type.titleMedium)
+            if (!patient.archived) TextButton({ open(-1) }) {
+                Glyph(R.drawable.ic_plus, 17.dp)
+                Spacer(Modifier.width(5.dp))
+                Text("New exam")
+            }
+        }
+        when (val data = result) {
+            Load.Reading -> Loading()
+            Load.Failed -> ReadError(vm::retry)
+            is Load.Ready -> {
+                val exams = data.value
+                val latest: Exam? = exams.firstOrNull()
+                if (latest == null) {
+                    Text("No examinations recorded.", style = type.bodyMedium, color = colors.onSurfaceVariant)
+                } else {
+                    Text(latest.date.display() + "   ·   " + latest.dentition.label + "   ·   " +
+                        if (latest.count == 1) "1 finding" else "${latest.count} findings", style = type.bodyMedium)
+                    if (latest.attention.isNotEmpty()) {
+                        Text("Flagged for attention  ·  " + latest.attention.joinToString(), color = colors.error, style = type.labelLarge)
+                    }
+                    if (latest.count > 0) key(patient.id, latest.id) {
+                        FindingPreviewList(vm, latest)
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        Button({ open(latest.id) }, shape = MaterialTheme.shapes.medium) { Text("Open chart") }
+                        TextButton({ expanded = !expanded }) { Text("History (${exams.size})") }
+                    }
+                    if (expanded) exams.forEach { exam ->
+                        TextButton({ open(exam.id) }, Modifier.fillMaxWidth()) {
+                            Text("#${exam.id}   ·   " + exam.date.display() + "   ·   " + exam.dentition.label,
+                                Modifier.weight(1f))
+                            Glyph(R.drawable.ic_chevron_right)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FindingPreviewList(vm: PatientsViewModel, latest: Exam) {
+    val result by remember(vm, latest.patientId, latest.id) { vm.preview(latest.patientId, latest.id) }
+        .collectAsStateWithLifecycle(Load.Reading)
+    when (val data = result) {
+        Load.Reading -> Loading()
+        Load.Failed -> ReadError(vm::retry)
+        is Load.Ready -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            data.value.forEach {
+                Text("FDI ${it.fdi}  ·  ${it.condition.labelFor(it.type)}  ·  ${it.type.label}",
+                    style = type.bodyMedium)
+            }
+            if (latest.count > data.value.size) {
+                Text("${latest.count - data.value.size} more in chart", style = type.labelLarge,
+                    color = colors.onSurfaceVariant)
             }
         }
     }

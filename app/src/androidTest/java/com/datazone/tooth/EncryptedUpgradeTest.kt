@@ -10,13 +10,16 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class EncryptedUpgradeTest {
-    @Test fun migrateAndReopenEncryptedPatientDatabase() = runBlocking {
+    @Test fun upgradeFromV1() = migrate(SCHEMA_V1)
+    @Test fun upgradeFromV2() = migrate(SCHEMA_V2)
+
+    private fun migrate(asset: String) = runBlocking {
         System.loadLibrary("sqlcipher")
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val schema = instrumentation.context.assets.open(SCHEMA_V1).bufferedReader().use { it.readText() }
+        val schema = instrumentation.context.assets.open(asset).bufferedReader().use { it.readText() }
         val secret = ByteArray(32).also(SecureRandom()::nextBytes)
         try {
-            verifyV1Upgrade(instrumentation.targetContext, schema, SupportOpenHelperFactory(secret))
+            verifyUpgrade(instrumentation.targetContext, schema, SupportOpenHelperFactory(secret))
         } finally {
             secret.fill(0)
         }

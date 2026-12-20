@@ -1,15 +1,22 @@
 package com.datazone.tooth.data.database
 
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 
 @Database(
-    entities = [ClinicEntity::class, PatientEntity::class, AppSettingsEntity::class],
-    version = 2,
+    entities = [
+        ClinicEntity::class, PatientEntity::class, AppSettingsEntity::class,
+        ExamEntity::class, ExamToothEntity::class, DentalChangeEntity::class,
+        ClinicalConditionEntity::class, SurfaceFindingEntity::class, DentalNoteEntity::class,
+    ],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 2, to = 3)],
     exportSchema = true,
 )
 abstract class ToothDatabase : RoomDatabase() {
+    abstract fun dental(): DentalDao
     abstract fun clinic(): ClinicDao
     abstract fun patients(): PatientDao
 

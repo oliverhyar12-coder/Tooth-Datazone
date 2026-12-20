@@ -16,9 +16,6 @@ import com.datazone.tooth.R
 import com.datazone.tooth.core.util.displayDate
 import com.datazone.tooth.domain.*
 import com.datazone.tooth.presentation.components.*
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
 import kotlinx.coroutines.flow.first
 
 @Composable
@@ -152,7 +149,7 @@ private fun Editor(
             Modifier.fillMaxWidth(), R.drawable.ic_check, saving,
         )
     }
-    if (datePicker) BirthPicker(info.birthDate, { datePicker = false }) {
+    if (datePicker) ClinicalDatePicker(info.birthDate, { datePicker = false }) {
         info = info.copy(birthDate = it)
         datePicker = false
     }
@@ -223,33 +220,4 @@ private fun DuplicateReview(matches: List<DuplicateMatch>, dismiss: () -> Unit, 
         confirmButton = { TextButton(proceed) { Text("Save anyway") } },
         dismissButton = { TextButton(dismiss) { Text("Review details") } },
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun BirthPicker(value: String, dismiss: () -> Unit, select: (String) -> Unit) {
-    val today = LocalDate.now()
-    val initial = if (birthDateError(value) == null) LocalDate.parse(value.trim()) else null
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = initial?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli(),
-        yearRange = (today.year - 130)..today.year,
-        selectableDates = remember {
-            object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long) =
-                    Instant.ofEpochMilli(utcTimeMillis).atZone(ZoneOffset.UTC).toLocalDate() <= today
-            }
-        },
-    )
-    DatePickerDialog(
-        onDismissRequest = dismiss,
-        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-        confirmButton = {
-            TextButton({
-                state.selectedDateMillis?.let {
-                    select(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate().toString())
-                }
-            }, enabled = state.selectedDateMillis != null) { Text("Set date") }
-        },
-        dismissButton = { TextButton(dismiss) { Text("Cancel") } },
-    ) { DatePicker(state) }
 }

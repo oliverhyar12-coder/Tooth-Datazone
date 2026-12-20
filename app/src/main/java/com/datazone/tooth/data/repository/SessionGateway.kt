@@ -7,6 +7,7 @@ import com.datazone.tooth.data.database.ToothDatabase
 import com.datazone.tooth.domain.Clinic
 import com.datazone.tooth.domain.ClinicRepository
 import com.datazone.tooth.domain.PatientRepository
+import com.datazone.tooth.domain.chart.DentalRepository
 import java.io.Closeable
 import javax.crypto.Cipher
 import javax.inject.Inject
@@ -19,6 +20,7 @@ class ClinicSession internal constructor(
 ) : Closeable {
     val clinic: ClinicRepository = LocalClinicRepository(database)
     val patients: PatientRepository = LocalPatientRepository(database)
+    val dental: DentalRepository = LocalDentalRepository(database)
 
     fun enableBiometric(vault: CredentialVault, authenticated: Cipher) {
         vault.enroll(authenticated, secret)

@@ -29,7 +29,12 @@ class PatientDataTest {
 
     @Test fun upgradeUsesOriginalExportAndPreservesExistingData() = runBlocking {
         val schema = checkNotNull(javaClass.getResourceAsStream("/$SCHEMA_V1")).bufferedReader().use { it.readText() }
-        verifyV1Upgrade(context, schema, FrameworkSQLiteOpenHelperFactory())
+        verifyUpgrade(context, schema, FrameworkSQLiteOpenHelperFactory())
+    }
+
+    @Test fun upgradeV2PreservesMedicalHistoryAndPersistsChart() = runBlocking {
+        val schema = checkNotNull(javaClass.getResourceAsStream("/$SCHEMA_V2")).bufferedReader().use { it.readText() }
+        verifyUpgrade(context, schema, FrameworkSQLiteOpenHelperFactory())
     }
 
     @Test fun matchingIncludesArchivedRecordsAndRequiresExplicitReview() = runBlocking {

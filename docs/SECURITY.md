@@ -18,6 +18,12 @@ Email, medical history, notes and searchable keys share the SQLCipher database a
 
 The duplicate warning uses exact normalized matches. It can miss spelling differences, international dialing variants and changed contact information. It can flag unrelated family members. Check the patient ID, birth date and contact information before editing. Overrides create or update only the intended record. There is no merge or automatic deletion. Optimistic timestamp checks reject stale edits. The clinical notes field is a single editable text, without revision history, authorship or sign-off. Empty medical fields are unknown and require clinical confirmation.
 
+## Examination data
+
+The chart repository is created inside the authenticated clinic session. The existing SQLCipher database holds examination data, tooth and surface details, free text and change reasons. All chart reads bind the patient ID. Writes also verify the parent exam, current revision and archive status under a transaction. Notes and findings never enter DataStore or navigation paths. The workspace discards in-memory drafts and undo steps when the authenticated session ends. Chart dialogs opt into secure windows.
+
+Clinical revisions preserve superseded notes and invalidated findings. Retention decisions must account for that history. The shared clinic account and device clock do not provide independent proof of authorship or time. Validate access control, incident response, signed audit requirements, screen-reader and keyboard privacy, physical device controls and recovery procedures before using clinical data.
+
 ## Residual risks
 
 - There is no remote recovery, encrypted export, key escrow or independent restore path. Device failure, app storage deletion, Keystore loss or forgotten credentials may permanently prevent access. Preserve the original installation when investigating storage errors. Never wipe or recreate a database as an error-recovery shortcut.

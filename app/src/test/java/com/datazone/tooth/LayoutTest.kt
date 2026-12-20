@@ -14,9 +14,12 @@ import androidx.test.core.app.ApplicationProvider
 import com.datazone.tooth.core.security.CredentialVault
 import com.datazone.tooth.data.database.DatabaseFactory
 import com.datazone.tooth.data.database.ToothDatabase
+import com.datazone.tooth.data.repository.LocalDentalRepository
 import com.datazone.tooth.data.repository.SessionGateway
 import com.datazone.tooth.data.repository.PatientSortStore
+import com.datazone.tooth.domain.chart.*
 import com.datazone.tooth.domain.Clinic
+import java.time.LocalDate
 import com.datazone.tooth.domain.PatientInfo
 import com.datazone.tooth.domain.Preferences
 import com.datazone.tooth.domain.ThemeMode
@@ -78,7 +81,7 @@ class LayoutTest {
             repo
         }
         val session = SessionViewModel(gateway, PatientSortStore(context))
-        val open = Gate.Open(patients, clinic, Preferences(mode), false)
+        val open = Gate.Open(patients, clinic, Preferences(mode), false, LocalDentalRepository(database))
         ui.setContent {
             CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
                 ToothTheme(mode) { Workspace(open, session, false, null, false, {}) }
@@ -107,7 +110,7 @@ class LayoutTest {
         ui.onNodeWithText("2025550102").assertIsDisplayed()
         ui.onNodeWithText("Allergies · Sample allergy").assertIsDisplayed()
         snapshot("register")
-        ui.onAllNodesWithText("Planned").assertCountEquals(4)
+        ui.onAllNodesWithText("Planned").assertCountEquals(3)
         ui.onNodeWithText("Avery Sample").performClick()
         awaitText("Allergies · Unknown")
         ui.onNodeWithText("Edit").performScrollTo().performClick()
@@ -216,6 +219,150 @@ class LayoutTest {
         awaitText("Restore patient?")
         ui.onAllNodesWithText("Restore").onLast().performClick()
         awaitText("Archive is empty")
+    }
+
+    private fun openChart(mode: Dentition, theme: ThemeMode) {
+        workspace(theme)
+        runBlocking {
+            val dental = LocalDentalRepository(database)
+            val previous = dental.create(1, LocalDate.now().minusMonths(1), Dentition.PERMANENT, "")
+            dental.save(1, previous, 0, listOf(Change(16, Finding(Condition.HEALTHY))))
+            val exam = dental.create(1, LocalDate.now(), mode, "Sample check-up")
+            val molar = if (mode == Dentition.PRIMARY) 55 else 16
+            val findings = mutableListOf(
+                Change(molar, Finding(Condition.CARIES, setOf(Face.M, Face.O), notes = "Sample finding", attention = true)),
+                Change(molar, Finding(Condition.FILLING, setOf(Face.D), RecordType.COMPLETED)),
+            )
+            if (mode != Dentition.PRIMARY) findings.addAll(listOf(
+                Change(22, Finding(Condition.FRACTURE, setOf(Face.I))),
+                Change(24, Finding(Condition.CROWN)),
+                Change(36, Finding(Condition.ROOT_CANAL)),
+                Change(46, Finding(Condition.HEALTHY)),
+                Change(48, Finding(Condition.MISSING)),
+            ))
+            dental.save(1, exam, 0, findings)
+        }
+        ui.onNodeWithText("Casey Sample").performClick()
+        awaitText("Open chart")
+        ui.onNodeWithText("Open chart").performScrollTo().performClick()
+        awaitText("Tooth details")
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun tabletChartShowsClinicalDetailsAndComparesExams() {
+        openChart(Dentition.PERMANENT, ThemeMode.LIGHT)
+        ui.onNodeWithText("Examinations").assertIsDisplayed()
+        ui.onNodeWithTag("tooth-16").performClick()
+        awaitText("FDI 16")
+        ui.onNodeWithText("Upper right first molar").assertIsDisplayed()
+        ui.onNodeWithText("M · O").assertIsDisplayed()
+        ui.onNodeWithText("Completed procedure").assertExists()
+        snapshot("chart-tablet")
+        ui.onNodeWithText("Compare previous").performScrollTo().performClick()
+        awaitText("Chart comparison")
+        ui.onAllNodesWithTag("tooth-16").onLast().performClick()
+        awaitText("Healthy tooth")
+        ui.onNodeWithText("Add finding").assertDoesNotExist()
+        snapshot("chart-comparison")
+    }
+
+    @Test @Config(qualifiers = "w960dp-h640dp-land-mdpi")
+    fun mixedChartHas52TeethAndRestrictsBulkFaces() {
+        openChart(Dentition.MIXED, ThemeMode.DARK)
+        Tooth.all.forEach { ui.onNodeWithTag("tooth-"+it.fdi).assertExists() }
+        ui.onNodeWithText("Multi-select").performClick()
+        ui.onNodeWithTag("tooth-55").performClick()
+        ui.onNodeWithTag("tooth-31").performClick()
+        awaitText("Add to 2 teeth")
+        snapshot("chart-mixed")
+        ui.onNodeWithText("Add to 2 teeth").performClick()
+        ui.onNodeWithText("Select a condition").performClick()
+        ui.onAllNodesWithText("Dental caries").onLast().performClick()
+        ui.onNodeWithText("M · Mesial").assertExists()
+        ui.onNodeWithText("P · Palatal").assertDoesNotExist()
+        ui.onNodeWithText("L · Lingual").assertDoesNotExist()
+        ui.onNodeWithText("O · Occlusal").assertDoesNotExist()
+        ui.onNodeWithText("I · Incisal").assertDoesNotExist()
+        ui.onNodeWithText("Apply to 2 teeth").performClick()
+        awaitText("2 unsaved")
+        ui.onNodeWithContentDescription("Back to patient").performClick()
+        awaitText("Discard unsaved changes?")
+        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithContentDescription("Undo").performClick()
+        ui.onNodeWithText("2 unsaved").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun phoneCreatesPrimaryExamAndSavesSurfaceFinding() {
+        workspace(ThemeMode.LIGHT)
+        ui.onNodeWithText("Casey Sample").performClick()
+        awaitText("New exam")
+        ui.onNodeWithText("New exam").performScrollTo().performClick()
+        awaitText("New examination")
+        ui.onNodeWithText("Create exam").performClick()
+        ui.onNodeWithText("Select the dentition for this examination.").assertIsDisplayed()
+        ui.onNodeWithText("Primary").performScrollTo().performClick()
+        ui.onNodeWithText("Create exam").performClick()
+        awaitText("Tooth details")
+        ui.onNodeWithTag("tooth-16").assertDoesNotExist()
+        ui.onNodeWithTag("tooth-55").performClick()
+        awaitText("Upper right primary second molar")
+        snapshot("chart-phone")
+        ui.onNodeWithText("Add finding").performScrollTo().performClick()
+        ui.onNodeWithText("Select a condition").performClick()
+        ui.onNodeWithText("Dental caries").performClick()
+        ui.onNodeWithText("O · Occlusal").performScrollTo().performClick()
+        ui.onNodeWithText("P · Palatal").performScrollTo().performClick()
+        ui.onNodeWithText("Apply finding").performClick()
+        awaitText("1 unsaved")
+        ui.onNodeWithText("Save").performClick()
+        ui.onNodeWithText("Save changes").performClick()
+        awaitText("Saved")
+        awaitText("P · O")
+        ui.onNodeWithContentDescription("Zoom in").performScrollTo().performClick()
+        ui.onNodeWithText("125%").assertExists()
+        ui.onNodeWithContentDescription("Fit chart").performClick()
+        ui.onNodeWithText("100%").assertExists()
+        ui.onNodeWithContentDescription("Back to patient").performClick()
+        awaitText("Open chart")
+        ui.onNodeWithText("1 finding", substring = true).assertExists()
+        awaitText("FDI 55  ·  Dental caries  ·  Observed")
+        ui.onNodeWithText("FDI 55  ·  Dental caries  ·  Observed").performScrollTo().assertIsDisplayed()
+        snapshot("chart-profile")
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun clinicalCorrectionsAndInvalidationRetainTheOriginal() {
+        openChart(Dentition.PERMANENT, ThemeMode.DARK)
+        ui.onNodeWithTag("tooth-16").performClick()
+        awaitText("Sample finding")
+        ui.onAllNodesWithText("Correct").onFirst().performScrollTo().performClick()
+        awaitText("Correct finding")
+        ui.onNodeWithText("B · Buccal").performScrollTo().performClick()
+        ui.onNodeWithText("Apply finding").performClick()
+        awaitText("Record a reason for this change.")
+        ui.onNodeWithText("Record a reason for this change.").assertIsDisplayed()
+        snapshot("chart-correction")
+        ui.onNodeWithText("Reason for change").performScrollTo().performTextInput("Surface review")
+        ui.onNodeWithText("Apply finding").performClick()
+        awaitText("1 unsaved")
+        ui.onNodeWithText("Save").performClick()
+        ui.onNodeWithText("Save changes").performClick()
+        awaitText("Saved on device")
+        awaitText("M · B · O")
+        ui.onAllNodesWithContentDescription("Invalidate finding").onLast().performScrollTo().performClick()
+        awaitText("Invalidate finding?")
+        ui.onNodeWithText("Reason for change").performTextInput("Example reason")
+        ui.onNodeWithText("Invalidate").performClick()
+        awaitText("1 unsaved")
+        ui.onNodeWithText("Save").performClick()
+        ui.onNodeWithText("Save changes").performClick()
+        awaitText("Saved on device")
+        ui.onNodeWithText("Sample finding").assertDoesNotExist()
+        ui.onNodeWithText("Previous findings").performScrollTo().performClick()
+        awaitText("Reason  ·  Example reason")
+        ui.onNodeWithText("M · O").assertExists()
+        ui.onNodeWithText("Reason  ·  Surface review").assertExists()
     }
 
     @Test @Config(qualifiers = "w1024dp-h700dp-land-mdpi")
