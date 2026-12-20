@@ -18,6 +18,9 @@ import com.datazone.tooth.data.repository.LocalDentalRepository
 import com.datazone.tooth.data.repository.SessionGateway
 import com.datazone.tooth.data.repository.PatientSortStore
 import com.datazone.tooth.domain.chart.*
+import com.datazone.tooth.domain.finance.*
+import com.datazone.tooth.data.database.Entry
+import com.datazone.tooth.data.repository.FinanceRepository
 import com.datazone.tooth.domain.Clinic
 import java.time.LocalDate
 import com.datazone.tooth.domain.PatientInfo
@@ -29,6 +32,7 @@ import com.datazone.tooth.presentation.auth.Welcome
 import com.datazone.tooth.presentation.navigation.Workspace
 import com.datazone.tooth.presentation.theme.ToothTheme
 import java.io.File
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Rule
@@ -88,6 +92,8 @@ class LayoutTest {
                 ToothTheme(mode) { Workspace(open, session, false, null, false, {}) }
             }
         }
+        awaitText("Today’s appointments")
+        awaitText("Monthly net profit")
         awaitText("Casey Sample")
         ui.onNodeWithText("Welcome, Alex Example").assertIsDisplayed()
         ui.onNodeWithText("Active patients").assertIsDisplayed()
@@ -107,6 +113,7 @@ class LayoutTest {
         ui.onNodeWithText("Casey Sample").performScrollTo().performClick()
         awaitText("Overview")
         ui.onNodeWithText(searchLabel).assertIsDisplayed()
+        awaitText("Avery Sample")
         ui.onAllNodesWithText("Casey Sample").assertCountEquals(2)
         ui.onNodeWithText("2025550102").assertIsDisplayed()
         ui.onNodeWithText("Allergies · Sample allergy").assertIsDisplayed()
@@ -377,5 +384,92 @@ class LayoutTest {
         snapshot("setup")
         ui.onNodeWithText("Create clinic").performScrollTo().performClick()
         ui.onNodeWithText("Use 6 to 12 digits.").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun patientInvoicePaymentUpdatesFinancialReports() {
+        workspace(ThemeMode.LIGHT)
+        ui.onNodeWithText("Casey Sample").performScrollTo().performClick()
+        awaitText("New invoice")
+        ui.onNodeWithText("New invoice").performScrollTo().performClick()
+        awaitText("Treatment cost (USD)")
+        ui.onNodeWithText("Treatment cost (USD)").performTextInput("120.20")
+        ui.onNodeWithText("Paid now (USD, optional)").performTextInput("30.10")
+        ui.onNodeWithText("Save").performClick()
+        awaitText("$90.10 due")
+        ui.mainClock.advanceTimeBy(5_000) // Allow the save confirmation to leave the hit area.
+        ui.onNodeWithText("$90.10 due").performScrollTo()
+        ui.onNodeWithText("Record payment").assertIsDisplayed().performClick()
+        awaitText("Choose invoice")
+        ui.onNodeWithText("Choose invoice").performClick()
+        ui.onAllNodesWithText("#1 · Dental consultation · $90.10 due").onLast().performClick()
+        ui.onNodeWithText("Pay full balance").performScrollTo().performClick()
+        ui.onNodeWithText("Save").performClick()
+        awaitText("Invoice #1 · Paid")
+        ui.onNodeWithText("Invoice #1 · Paid").performScrollTo()
+        ui.mainClock.advanceTimeBy(5_000)
+        snapshot("billing")
+        ui.onNodeWithText("Finance").performClick()
+        awaitText("Search transactions")
+        awaitText("Income #3")
+        ui.onNodeWithText("Reports").performClick()
+        awaitText("Net  $120.20")
+        ui.onNodeWithText("Export PDF").performScrollTo().assertIsDisplayed()
+        snapshot("reports")
+        ui.onNodeWithText("Dashboard").performClick()
+        awaitText("Net  $120.20")
+        ui.onNodeWithText("Pending payments").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun phoneRecordsExpenseSearchesAndBooksVisit() {
+        workspace(ThemeMode.DARK)
+        ui.onNodeWithText("Finance").performClick()
+        awaitText("Search transactions")
+        ui.onAllNodesWithText("Expense").onFirst().performClick()
+        awaitText("Record expense")
+        ui.onNodeWithText("Supplier (optional)").performTextInput("Supply Example")
+        ui.onNodeWithText("Amount (USD)").performScrollTo().performTextInput("17.96")
+        ui.onNodeWithText("Save").performClick()
+        awaitText("Expense #1")
+        ui.onNodeWithText("Search transactions").performTextInput("supply")
+        awaitText("Expense #1")
+        ui.onNodeWithText("Expense #1").performScrollTo().assertIsDisplayed()
+        ui.mainClock.advanceTimeBy(5_000)
+        snapshot("finance-phone")
+        ui.onNodeWithText("Schedule").performClick()
+        awaitText("New appointment")
+        ui.onNodeWithText("New appointment").performClick()
+        awaitText("Casey Sample  ·  TD-000001")
+        ui.onNodeWithText("Casey Sample  ·  TD-000001").performClick()
+        ui.onNodeWithText("Reason").performScrollTo().performTextInput("Routine check")
+        ui.onNodeWithText("Save").performClick()
+        awaitText("Routine check")
+        ui.onAllNodesWithText("Routine check").onFirst().performScrollTo().assertIsDisplayed()
+        ui.mainClock.advanceTimeBy(5_000)
+        snapshot("schedule-phone")
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun chartAndReportsFollowTransactionsAndCurrency() {
+        val repo = FinanceRepository(database)
+        val day = LocalDate.now()
+        runBlocking {
+            repeat(5) { n ->
+                val date = day.withDayOfMonth(1).plusDays(n * 4L).coerceAtMost(day).toString()
+                repo.save(Entry(kind = EntryKind.INCOME, amount = (n + 1) * 15000L, currency = Tender.USD,
+                    date = date, category = services[n]))
+                repo.save(Entry(kind = EntryKind.EXPENSE, amount = (6 - n) * 2500L, currency = Tender.USD,
+                    date = date, category = expenses[n]))
+            }
+        }
+        workspace(ThemeMode.LIGHT)
+        awaitText("Net  $1,750.00")
+        snapshot("clinic-dashboard")
+        ui.onNodeWithText("LBP").performClick()
+        ui.waitForIdle()
+        ui.waitUntil(10000) { runBlocking { repo.currency.first() } == Tender.LBP }
+        awaitText("No cash flow yet")
+        ui.onNodeWithText("Net  $1,750.00").assertDoesNotExist()
     }
 }

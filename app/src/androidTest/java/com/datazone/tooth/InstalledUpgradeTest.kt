@@ -10,6 +10,13 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.datazone.tooth.domain.*
+import com.datazone.tooth.presentation.finance.writeReceipt
+import com.datazone.tooth.presentation.finance.writeReport
+import java.io.ByteArrayOutputStream
+import com.datazone.tooth.data.database.Entry
+import com.datazone.tooth.data.database.Visit
+import com.datazone.tooth.data.repository.FinanceRepository
+import com.datazone.tooth.domain.finance.*
 import com.datazone.tooth.domain.chart.*
 import java.time.LocalDate
 import com.datazone.tooth.presentation.auth.Gate
@@ -23,7 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Only for disposable v1 and v2 fictional clinics. Run the two phases as
+ * Only for disposable v1, v2 and v3 fictional clinics. Run the two phases as
  * separate instrumentation processes, with an explicit force-stop in between.
  */
 @RunWith(AndroidJUnit4::class)
@@ -32,7 +39,8 @@ class InstalledUpgradeTest {
         val args = InstrumentationRegistry.getArguments()
         val phase = args.getString("fictionalV1")
         val chartPhase = args.getString("fictionalV2")
-        assumeTrue(listOfNotNull(phase, chartPhase).singleOrNull() in listOf("write", "verify"))
+        val financePhase = args.getString("fictionalV3")
+        assumeTrue(listOfNotNull(phase, chartPhase, financePhase).singleOrNull() in listOf("write", "verify"))
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertEquals(1, Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON))
         assertEquals(PackageManager.PERMISSION_DENIED, context.checkSelfPermission(Manifest.permission.INTERNET))
@@ -79,6 +87,10 @@ class InstalledUpgradeTest {
                 check(repo.count().first() == 2L)
                 checkDentalUpgrade(session.dental, record.id, chartPhase)
             }
+            if (financePhase != null) {
+                checkDentalUpgrade(session.dental, record.id, "verify")
+                checkFinance(session.finance, record.id, financePhase, session.clinic)
+            }
             scenario.moveToState(Lifecycle.State.CREATED)
             assertTrue(vm.gate.value is Gate.Locked)
             scenario.moveToState(Lifecycle.State.RESUMED)
@@ -115,5 +127,32 @@ class InstalledUpgradeTest {
         assertEquals(Condition.HEALTHY, repo.revisions(patientId, exams.last().id).first().single().finding?.condition)
         assertTrue(repo.exams(1).first().isEmpty())
         assertTrue(repo.revisions(1, latest.id).first().isEmpty())
+    }
+
+    private suspend fun checkFinance(repo: FinanceRepository, patient: Long, phase: String, clinic: Clinic) {
+        val completed = repo.procedures(patient).single()
+        val day = LocalDate.parse(completed.examDate)
+        if (phase == "write") {
+            check(repo.invoices(patient, Tender.USD).first().isEmpty())
+            repo.save(Entry(kind = EntryKind.CHARGE, currency = Tender.USD, amount = 8000, category = "Filling",
+                date = day.toString(), procedureId = completed.changeId, patientId = patient), 4000)
+            repo.save(Entry(kind = EntryKind.EXPENSE, currency = Tender.USD, amount = 1200,
+                category = expenses.first(), date = day.toString()))
+            repo.book(Visit(patientId = patient, date = day.toString(), start = 620, duration = 30, reason = "Example check"))
+        }
+        val invoice = repo.invoices(patient, Tender.USD).first().single()
+        assertEquals(4000L, invoice.remaining)
+        assertEquals(completed.changeId, invoice.entry.procedureId)
+        val statement = repo.statement(Tender.USD, Period.DAY.range(day))
+        assertEquals(2800L, statement.report.totals.net)
+        val bytes = ByteArrayOutputStream()
+        writeReport(statement, clinic, bytes)
+        assertTrue(bytes.toString("ISO-8859-1").startsWith("%PDF"))
+        bytes.reset()
+        writeReceipt(statement.rows.single { it.entry.kind == EntryKind.INCOME }, clinic, bytes)
+        assertTrue(bytes.toString("ISO-8859-1").startsWith("%PDF"))
+        assertEquals(4000L, repo.debts(Tender.USD).first().single().due)
+        assertTrue(repo.invoices(1, Tender.USD).first().isEmpty())
+        assertEquals(patient, repo.schedule(day).first().single().visit.patientId)
     }
 }

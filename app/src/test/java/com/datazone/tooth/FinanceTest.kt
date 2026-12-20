@@ -8,6 +8,8 @@ import com.datazone.tooth.data.database.*
 import com.datazone.tooth.data.database.Entry
 import com.datazone.tooth.data.repository.*
 import com.datazone.tooth.domain.*
+import com.datazone.tooth.domain.chart.*
+import com.datazone.tooth.presentation.finance.writeCsv
 import com.datazone.tooth.domain.finance.*
 import java.io.ByteArrayOutputStream
 import java.time.LocalDate
@@ -76,6 +78,12 @@ class FinanceTest {
         assertEquals("2024-02-29", repo.postNext(series).date)
         assertTrue(runCatching { repo.postNext(series) }.isFailure)
         assertEquals("2024-03-31", repo.postNext(repo.recurring(Tender.USD).first().single()).date)
+        val current = repo.recurring(Tender.USD).first().single()
+        repo.stopRepeating(current.entry)
+        assertTrue(repo.recurring(Tender.USD).first().isEmpty())
+        assertTrue(runCatching { repo.postNext(current) }.isFailure)
+        assertEquals(390L, repo.statement(Tender.USD, Period.YEAR.range(day)).report.totals.expense)
+        assertEquals("Recurrence stopped", repo.history(current.entry.id).first().first().action)
     }
 
     @Test fun calendarChecksOverlapAndCancellation() = runBlocking {
@@ -106,5 +114,28 @@ class FinanceTest {
             assertArrayEquals(byteArrayOf(3, 4, 5), target.image(1))
             assertTrue(runCatching { target.backup.restore(password, bytes.inputStream()) }.isFailure)
         }
+    }
+
+    @Test fun completedProcedureBelongsToExactlyOneActiveInvoice() = runBlocking {
+        val dental = LocalDentalRepository(db)
+        val exam = dental.create(1, day, Dentition.PERMANENT, "")
+        dental.save(1, exam, 0, listOf(Change(16, Finding(Condition.FILLING, type = RecordType.COMPLETED))))
+        val completed = repo.procedures(1).single()
+        assertEquals(1, repo.counts(day.atStartOfDay()).first().completed)
+        val charge = invoice.copy(procedureId = completed.changeId, category = "Filling")
+        repo.save(charge)
+        assertTrue(runCatching { repo.save(charge) }.isFailure)
+        assertTrue(repo.procedures(2).isEmpty())
+    }
+
+    @Test fun csvPreservesExactAmountsAndProtectsSpreadsheetCells() = runBlocking {
+        repo.save(invoice, 500)
+        repo.save(expense.copy(description = "=2+3, \"sample\""))
+        val data = repo.statement(Tender.USD, Period.MONTH.range(day))
+        val bytes = ByteArrayOutputStream()
+        writeCsv(data, bytes)
+        val csv = bytes.toString("UTF-8")
+        assertTrue(csv.contains("\"USD\",\"5.00\""))
+        assertTrue(csv.contains("'=2+3, \"\"sample\"\""))
     }
 }
