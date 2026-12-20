@@ -6,7 +6,7 @@ import androidx.room.migration.Migration
 
 @Database(
     entities = [ClinicEntity::class, PatientEntity::class, AppSettingsEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class ToothDatabase : RoomDatabase() {
@@ -15,7 +15,6 @@ abstract class ToothDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "tooth.db"
-        // Register each reviewed forward migration here and retain the v1 schema.
-        val migrations = emptyArray<Migration>()
+        val migrations = arrayOf<Migration>(Migration1To2)
     }
 }

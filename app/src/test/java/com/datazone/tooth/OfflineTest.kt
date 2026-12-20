@@ -12,6 +12,7 @@ import com.datazone.tooth.core.security.randomBytes
 import com.datazone.tooth.data.database.DatabaseFactory
 import com.datazone.tooth.data.database.ToothDatabase
 import com.datazone.tooth.data.repository.SessionGateway
+import com.datazone.tooth.data.repository.PatientSortStore
 import com.datazone.tooth.domain.*
 import com.datazone.tooth.presentation.auth.Gate
 import com.datazone.tooth.presentation.auth.SessionViewModel
@@ -112,7 +113,7 @@ class OfflineTest {
             }
             fail("Session transition timed out")
         }
-        val session = SessionViewModel(gateway())
+        val session = SessionViewModel(gateway(), PatientSortStore(context))
         await { session.gate.value is Gate.Locked && !session.busy.value }
         session.login(pin)
         await { session.gate.value is Gate.Open }

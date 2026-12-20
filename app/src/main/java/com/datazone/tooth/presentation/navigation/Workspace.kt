@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -28,8 +29,10 @@ import com.datazone.tooth.presentation.auth.Gate
 import com.datazone.tooth.presentation.auth.SessionViewModel
 import com.datazone.tooth.presentation.components.*
 import com.datazone.tooth.presentation.dashboard.Dashboard
-import com.datazone.tooth.presentation.patients.PatientList
-import com.datazone.tooth.presentation.patients.PatientRecord
+import com.datazone.tooth.domain.PatientQuery
+import com.datazone.tooth.presentation.patients.PatientDirectory
+import com.datazone.tooth.presentation.patients.PatientEditor
+import com.datazone.tooth.presentation.patients.ProfileSection
 import com.datazone.tooth.presentation.patients.PatientsViewModel
 import com.datazone.tooth.presentation.settings.ChangePin
 import com.datazone.tooth.presentation.settings.EditClinic
@@ -53,7 +56,7 @@ fun Workspace(
     }
     DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-        val patients = viewModel { PatientsViewModel(open.patients) }
+        val patients = viewModel { PatientsViewModel(open.patients, session.sortPreference) }
         val nav = rememberNavController()
         val entry by nav.currentBackStackEntryAsState()
         val route = entry?.destination?.route ?: Section.HOME.route
@@ -64,6 +67,7 @@ fun Workspace(
         }
         val editing = route.endsWith("/edit") || route.endsWith("/add") || route.endsWith("/pin")
         fun go(next: Section) {
+            if (next == Section.PATIENTS) patients.select(null)
             if (next == Section.HOME) {
                 nav.popBackStack(Section.HOME.route, false)
             } else {
@@ -75,8 +79,16 @@ fun Workspace(
         }
         fun back() { nav.popBackStack() }
         fun add() = nav.navigate("patients/add")
-        fun details(id: Long) = nav.navigate("patients/$id")
+        fun details(id: Long, archived: Boolean) {
+            go(Section.PATIENTS)
+            patients.showPatient(id, archived)
+        }
+        fun edit(id: Long, part: ProfileSection) = nav.navigate("patients/$id/${part.name}/edit")
+        val notice by patients.notice.collectAsStateWithLifecycle()
         val snackbar = remember { SnackbarHostState() }
+        LaunchedEffect(notice) {
+            notice?.let { snackbar.showSnackbar(it); patients.clearNotice() }
+        }
         LaunchedEffect(message) {
             if (message != null) {
                 snackbar.showSnackbar(message)
@@ -85,7 +97,7 @@ fun Workspace(
         }
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val tablet = maxWidth >= 600.dp
-            val compact = maxWidth < 960.dp
+            val compact = maxWidth < 960.dp || (section == Section.PATIENTS && maxWidth < 1200.dp)
             Row(Modifier.fillMaxSize()) {
                 if (tablet && !editing) {
                     Sidebar(open.clinic.name, compact, section, ::go, session::lock)
@@ -102,23 +114,24 @@ fun Workspace(
                         popEnterTransition = { fadeIn(tween(150)) },
                     ) {
                         composable(Section.HOME.route) {
-                            Dashboard(open.clinic, patients, ::add, ::details) { go(Section.PATIENTS) }
+                            Dashboard(open.clinic, patients, ::add, ::details) { archived ->
+                                patients.filter(PatientQuery(order = patients.query.value.order, archived = archived))
+                                go(Section.PATIENTS)
+                            }
                         }
-                        composable(Section.PATIENTS.route) { PatientList(patients, ::add, ::details) }
+                        composable(Section.PATIENTS.route) {
+                            PatientDirectory(patients, ::add, ::edit)
+                        }
                         composable("patients/add") {
-                            PatientRecord(null, true, patients, ::back) { id ->
-                                nav.navigate("patients/$id") { popUpTo("patients/add") { inclusive = true } }
-                            }
+                            PatientEditor(null, ProfileSection.OVERVIEW, patients, ::back, ::details)
                         }
-                        val idArgument = listOf(navArgument("id") { type = NavType.LongType })
-                        composable("patients/{id}", idArgument) { destination ->
-                            val id = checkNotNull(destination.arguments).getLong("id")
-                            PatientRecord(id, false, patients, ::back) { nav.navigate("patients/$id/edit") }
-                        }
-                        composable("patients/{id}/edit", idArgument) { destination ->
-                            PatientRecord(checkNotNull(destination.arguments).getLong("id"), true, patients, ::back) {
-                                back()
-                            }
+                        composable(
+                            "patients/{id}/{part}/edit",
+                            listOf(navArgument("id") { type = NavType.LongType }, navArgument("part") { type = NavType.StringType }),
+                        ) { destination ->
+                            val args = checkNotNull(destination.arguments)
+                            val part = ProfileSection.valueOf(checkNotNull(args.getString("part")))
+                            PatientEditor(args.getLong("id"), part, patients, ::back, ::details)
                         }
                         composable(Section.SETTINGS.route) {
                             Settings(

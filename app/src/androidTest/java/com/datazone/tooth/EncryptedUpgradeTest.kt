@@ -1,0 +1,24 @@
+package com.datazone.tooth
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.security.SecureRandom
+import kotlinx.coroutines.runBlocking
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class EncryptedUpgradeTest {
+    @Test fun migrateAndReopenEncryptedPatientDatabase() = runBlocking {
+        System.loadLibrary("sqlcipher")
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val schema = instrumentation.context.assets.open(SCHEMA_V1).bufferedReader().use { it.readText() }
+        val secret = ByteArray(32).also(SecureRandom()::nextBytes)
+        try {
+            verifyV1Upgrade(instrumentation.targetContext, schema, SupportOpenHelperFactory(secret))
+        } finally {
+            secret.fill(0)
+        }
+    }
+}

@@ -29,7 +29,24 @@ fun birthDateError(input: String, today: LocalDate = LocalDate.now()): String? {
     }
 }
 
-enum class Field { NAME, DENTIST, PHONE, ADDRESS, DOB, EMERGENCY, NOTES }
+enum class Field {
+    NAME, DENTIST, PHONE, ADDRESS, DOB, EMERGENCY, NOTES, EMAIL,
+    ALLERGIES, CHRONIC, MEDICATIONS, SURGERIES, HISTORY,
+}
+
+private val emailLocal = Regex("[A-Za-z0-9_+.!#$%&'*=/^{}|~?-]+")
+private val emailLabel = Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+
+private fun validEmail(value: String): Boolean {
+    if (value.isEmpty()) return true
+    if (value.length > 254 || value.count { it == '@' } != 1) return false
+    val (local, domain) = value.split('@')
+    val labels = domain.split('.')
+    return local.length in 1..64 && emailLocal.matches(local) &&
+        !local.startsWith('.') && !local.endsWith('.') && ".." !in local &&
+        labels.size >= 2 && labels.all(emailLabel::matches) &&
+        labels.last().length >= 2 && labels.last().any(Char::isLetter)
+}
 
 fun Clinic.errors(): Map<Field, String> = buildMap {
     nameError(name)?.let { put(Field.NAME, it) }
@@ -44,7 +61,16 @@ fun PatientInfo.errors(today: LocalDate = LocalDate.now()): Map<Field, String> =
     phoneError(phone)?.let { put(Field.PHONE, it) }
     if (address.length > 300) put(Field.ADDRESS, "Use up to 300 characters.")
     if (emergencyContact.length > 160) put(Field.EMERGENCY, "Use up to 160 characters.")
-    if (notes.length > 4000) put(Field.NOTES, "Use up to 4,000 characters.")
+    if (!validEmail(email.trim())) put(Field.EMAIL, "Enter a valid email address or leave it blank.")
+    fun checkLength(field: Field, value: String) {
+        if (value.length > 4000) put(field, "Use up to 4,000 characters.")
+    }
+    checkLength(Field.NOTES, notes)
+    checkLength(Field.ALLERGIES, allergies)
+    checkLength(Field.CHRONIC, chronicDiseases)
+    checkLength(Field.MEDICATIONS, medications)
+    checkLength(Field.SURGERIES, surgeries)
+    checkLength(Field.HISTORY, medicalHistory)
 }
 
 fun pinError(pin: String, confirm: String): String? = when {

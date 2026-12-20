@@ -54,8 +54,11 @@ fun Input(
         keyboardOptions = KeyboardOptions(
             keyboardType = keyboard,
             autoCorrectEnabled = false,
-            capitalization = if (keyboard == KeyboardType.Text) KeyboardCapitalization.Words
-            else KeyboardCapitalization.None,
+            capitalization = when {
+                keyboard != KeyboardType.Text -> KeyboardCapitalization.None
+                lines > 1 -> KeyboardCapitalization.Sentences
+                else -> KeyboardCapitalization.Words
+            },
             imeAction = when {
                 done != null -> ImeAction.Done
                 lines > 1 -> ImeAction.Default

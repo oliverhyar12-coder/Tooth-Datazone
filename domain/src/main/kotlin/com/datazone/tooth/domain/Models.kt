@@ -1,6 +1,7 @@
 package com.datazone.tooth.domain
 
 import java.time.LocalDate
+import java.time.Period
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 
@@ -31,6 +32,11 @@ enum class Gender(val label: String) {
     UNSPECIFIED("Not specified"), FEMALE("Female"), MALE("Male"), OTHER("Other")
 }
 
+enum class BloodType(val label: String) {
+    UNKNOWN("Unknown"), A_POS("A+"), A_NEG("A−"), B_POS("B+"), B_NEG("B−"),
+    AB_POS("AB+"), AB_NEG("AB−"), O_POS("O+"), O_NEG("O−"),
+}
+
 data class PatientInfo(
     val name: String = "",
     val birthDate: String = "",
@@ -39,11 +45,26 @@ data class PatientInfo(
     val address: String = "",
     val emergencyContact: String = "",
     val notes: String = "",
+    val email: String = "",
+    val bloodType: BloodType = BloodType.UNKNOWN,
+    val allergies: String = "",
+    val chronicDiseases: String = "",
+    val medications: String = "",
+    val surgeries: String = "",
+    val medicalHistory: String = "",
 ) {
-    fun normalized() = PatientInfo(
-        name.trim(), birthDate.trim(), gender, phone.trim(), address.trim(),
-        emergencyContact.trim(), notes.trim(),
+    fun normalized() = copy(
+        name = name.trim(), birthDate = birthDate.trim(), phone = phone.trim(),
+        address = address.trim(), emergencyContact = emergencyContact.trim(),
+        notes = notes.trim(), email = email.trim(), allergies = allergies.trim(),
+        chronicDiseases = chronicDiseases.trim(), medications = medications.trim(),
+        surgeries = surgeries.trim(), medicalHistory = medicalHistory.trim(),
     )
+
+    fun ageOn(date: LocalDate): Int? = runCatching {
+        val born = LocalDate.parse(birthDate.trim())
+        if (born > date) null else Period.between(born, date).years
+    }.getOrNull()
 }
 
 data class Patient(
@@ -62,7 +83,20 @@ data class PatientSummary(
     val birthDate: String,
     val phone: String,
     val archived: Boolean,
+    val registered: String,
 )
+
+data class PatientStats(val active: Long, val archived: Long, val thisMonth: Long)
+
+enum class MatchReason(val label: String) {
+    IDENTITY("Name and birth date"), PHONE("Phone number"), EMAIL("Email address"),
+}
+
+data class DuplicateMatch(val patient: PatientSummary, val reasons: Set<MatchReason>)
+
+// Keep identifying details out of exception messages.
+class PotentialDuplicates(val matches: List<DuplicateMatch>) : Exception()
+class StalePatient : Exception()
 
 enum class SortOrder(val label: String) {
     NEWEST("Newest first"), NAME("Name A–Z"), OLDEST("Oldest first"), UPDATED("Last updated")
@@ -75,14 +109,28 @@ data class PatientQuery(
     val limit: Int = 50,
 )
 
+private val spaces = Regex("\\s+")
 fun String.searchKey(): String = trim().lowercase(Locale.ROOT)
+fun String.nameKey(): String = searchKey().replace(spaces, " ")
 fun String.digits(): String = filter { it in '0'..'9' }
 
 interface PatientRepository {
     fun count(): Flow<Long>
+    fun stats(month: java.time.YearMonth): Flow<PatientStats>
+    fun recent(): Flow<List<PatientSummary>>
     fun patients(query: PatientQuery): Flow<List<PatientSummary>>
     fun find(id: Long): Flow<Patient?>
-    suspend fun add(info: PatientInfo): Long
-    suspend fun edit(id: Long, info: PatientInfo)
+    suspend fun add(info: PatientInfo, reviewed: Set<Long> = emptySet()): Long
+    suspend fun edit(
+        id: Long,
+        info: PatientInfo,
+        reviewed: Set<Long> = emptySet(),
+        expectedModifiedAt: Long? = null,
+    )
     suspend fun setArchived(id: Long, archived: Boolean)
+}
+
+interface SortPreference {
+    suspend fun read(): SortOrder
+    suspend fun write(order: SortOrder)
 }

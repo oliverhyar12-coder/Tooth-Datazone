@@ -10,6 +10,7 @@ import com.datazone.tooth.domain.Clinic
 import com.datazone.tooth.domain.IdleTimer
 import com.datazone.tooth.domain.PatientRepository
 import com.datazone.tooth.domain.Preferences
+import com.datazone.tooth.domain.SortPreference
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.crypto.Cipher
 import javax.inject.Inject
@@ -40,7 +41,10 @@ sealed interface Gate {
 }
 
 @HiltViewModel
-class SessionViewModel @Inject constructor(private val gateway: SessionGateway) : ViewModel() {
+class SessionViewModel @Inject constructor(
+    private val gateway: SessionGateway,
+    val sortPreference: SortPreference,
+) : ViewModel() {
     private val _gate = MutableStateFlow<Gate>(Gate.Starting)
     val gate = _gate.asStateFlow()
     private val _busy = MutableStateFlow(false)

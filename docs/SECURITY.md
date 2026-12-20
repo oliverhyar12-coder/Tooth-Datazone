@@ -12,6 +12,12 @@ Tooth Data Zone is an evaluation build for a single dentist using a dedicated An
 6. New processes start locked after setup. Leaving the activity for the background, locking manually or exceeding the idle interval removes the unlocked UI, cancels its observers and closes the session database on an IO thread. Activity recreation for rotation is exempt. Unsaved work may be discarded on lock. The default is five minutes, configurable from one to fifteen minutes. The clinic theme is available after unlock.
 7. FLAG_SECURE covers the activity. Recents screenshots are disabled explicitly on Android 13 and newer. Autofill and supported content capture are excluded. Sensitive composables opt out of activity state serialization. The manifest disables automatic backup, requests no network or external storage permissions and excludes app data from modern cloud backup and device transfer. Fingerprint permission is limited to API 26 and 27. AndroidX adds an app-private signature permission for receiver safety. No analytics SDK, network API, crash reporter or app data logging is included. The SQLCipher Java log target discards messages.
 
+## Patient management
+
+Email, medical history, notes and searchable keys share the SQLCipher database and its access controls. The only preference outside encrypted storage is the non-identifying patient sort option in the app-private DataStore. Search text, duplicate matches and selected records are scoped to an unlocked session. Editor drafts are intentionally transient. Save changes before switching apps or locking the device.
+
+The duplicate warning uses exact normalized matches. It can miss spelling differences, international dialing variants and changed contact information. It can flag unrelated family members. Check the patient ID, birth date and contact information before editing. Overrides create or update only the intended record. There is no merge or automatic deletion. Optimistic timestamp checks reject stale edits. The clinical notes field is a single editable text, without revision history, authorship or sign-off. Empty medical fields are unknown and require clinical confirmation.
+
 ## Residual risks
 
 - There is no remote recovery, encrypted export, key escrow or independent restore path. Device failure, app storage deletion, Keystore loss or forgotten credentials may permanently prevent access. Preserve the original installation when investigating storage errors. Never wipe or recreate a database as an error-recovery shortcut.
