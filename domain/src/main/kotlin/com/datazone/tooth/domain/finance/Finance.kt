@@ -22,13 +22,16 @@ enum class Tender(val digits: Int) {
 
     fun decimal(amount: Long): String = BigDecimal.valueOf(amount, digits).toPlainString()
 
-    fun format(amount: Long): String {
-        val number = NumberFormat.getNumberInstance(Locale.US).apply {
+    // Reuse formatters on dashboard redraws and PDF rows. NumberFormat is mutable.
+    private val numbers = ThreadLocal.withInitial {
+        NumberFormat.getNumberInstance(Locale.US).apply {
             minimumFractionDigits = digits
             maximumFractionDigits = digits
         }
-        return (if (this == USD) "$" else "LBP ") + number.format(BigDecimal.valueOf(amount, digits))
     }
+
+    fun format(amount: Long): String =
+        (if (this == USD) "$" else "LBP ") + numbers.get()!!.format(BigDecimal.valueOf(amount, digits))
 }
 
 enum class EntryKind(val label: String) { INCOME("Income"), EXPENSE("Expense"), CHARGE("Invoice") }
