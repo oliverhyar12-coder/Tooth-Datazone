@@ -32,7 +32,7 @@ sealed interface Gate {
     data object Starting : Gate
     data object Setup : Gate
     data object Unavailable : Gate
-    data class Locked(val biometric: Boolean, val retryAt: Long) : Gate
+    data class Locked(val biometric: Boolean, val retryAt: Long, val hasPin: Boolean = true) : Gate
     data class Open(
         val patients: PatientRepository,
         val clinic: Clinic,
@@ -40,6 +40,7 @@ sealed interface Gate {
         val biometric: Boolean,
         val dental: DentalRepository,
         val finance: com.datazone.tooth.data.repository.FinanceRepository,
+        val hasPin: Boolean = true,
     ) : Gate
 }
 
@@ -61,6 +62,7 @@ class SessionViewModel @Inject constructor(
     private var observer: Job? = null
     private var generation = 0
     private var prompt: Cipher? = null
+    private var pendingProfile: Clinic? = null
 
     init { refresh() }
 
@@ -70,7 +72,7 @@ class SessionViewModel @Inject constructor(
 
     private fun lockedState(): Gate {
         val status = gateway.status() ?: return Gate.Setup
-        return Gate.Locked(status.biometric, SystemClock.elapsedRealtime() + status.delayMillis)
+        return Gate.Locked(status.biometric, SystemClock.elapsedRealtime() + status.delayMillis, status.hasPin)
     }
 
     fun dismissMessage() { _message.value = null }
@@ -83,9 +85,9 @@ class SessionViewModel @Inject constructor(
         val started = generation
         var acquired: ClinicSession? = null
         try {
-            val biometric = withContext(NonCancellable + Dispatchers.IO) {
+            val vaultStatus = withContext(NonCancellable + Dispatchers.IO) {
                 acquired = open()
-                gateway.status()?.biometric == true
+                checkNotNull(gateway.status())
             }
             if (started != generation || !viewModelScope.isActive) {
                 _gate.value = withContext(Dispatchers.IO) { lockedState() }
@@ -101,8 +103,8 @@ class SessionViewModel @Inject constructor(
                         clinic to prefs
                     }.collect { (clinic, prefs) ->
                         if (session !== live) return@collect
-                        val enabled = (_gate.value as? Gate.Open)?.biometric ?: biometric
-                        _gate.value = Gate.Open(live.patients, clinic, prefs, enabled, live.dental, live.finance)
+                        val enabled = (_gate.value as? Gate.Open)?.biometric ?: vaultStatus.biometric
+                        _gate.value = Gate.Open(live.patients, clinic, prefs, enabled, live.dental, live.finance, vaultStatus.hasPin)
                         scheduleLock(prefs)
                     }
                 } catch (cancel: CancellationException) {
@@ -139,11 +141,13 @@ class SessionViewModel @Inject constructor(
     fun lock() {
         generation++
         prompt = null
+        pendingProfile = null
         timer?.cancel()
         observer?.cancel()
         val live = session ?: return
         session = null
-        _gate.value = Gate.Locked((_gate.value as? Gate.Open)?.biometric == true, 0)
+        val prior = _gate.value as? Gate.Open
+        _gate.value = Gate.Locked(prior?.biometric == true, 0, prior?.hasPin != false)
         _message.value = null
         release(live)
         if (!_busy.value) refresh()
@@ -172,6 +176,26 @@ class SessionViewModel @Inject constructor(
         _message.value = "PIN changed. Unlock with your new PIN."
     }
 
+    fun requestSetup(profile: Clinic, show: (Cipher, Boolean) -> Unit) = action {
+        if (_gate.value != Gate.Setup) return@action
+        val token = generation
+        val cipher = withContext(Dispatchers.IO) { gateway.vault.prepareSetup() }
+        if (generation == token) {
+            pendingProfile = profile
+            prompt = cipher
+            show(cipher, true)
+        }
+    }
+
+    fun configurePin(value: String, remove: Boolean) = action {
+        val live = session ?: return@action
+        withContext(Dispatchers.IO) {
+            if (remove) gateway.vault.removePin(value) else live.addPin(gateway.vault, value)
+        }
+        lock()
+        _gate.value = withContext(Dispatchers.IO) { lockedState() }
+    }
+
     fun requestBiometric(show: (Cipher, Boolean) -> Unit) = action {
         val token = generation
         val enroll = session != null
@@ -189,9 +213,15 @@ class SessionViewModel @Inject constructor(
 
     fun biometricFinished(cipher: Cipher?) {
         val expected = prompt ?: return
+        val profile = pendingProfile
+        pendingProfile = null
         prompt = null
         if (cipher !== expected) {
-            _message.value = "Biometric verification cancelled. Your PIN is still available."
+            _message.value = "Biometric verification cancelled."
+            return
+        }
+        if (profile != null) {
+            authenticate { gateway.setupBiometric(profile, cipher) }
             return
         }
         val live = session

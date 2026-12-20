@@ -25,7 +25,29 @@ fun Settings(
     biometric: () -> Unit,
     preferences: (Preferences) -> Unit,
     lock: () -> Unit,
+    configurePin: (String, Boolean) -> Unit,
 ) {
+    var pinDialog by remember { mutableStateOf(false) }
+    if (pinDialog) {
+        var value by remember { mutableStateOf("") }
+        var repeat by remember { mutableStateOf("") }
+        var error by remember { mutableStateOf<String?>(null) }
+        val remove = state.hasPin
+        GlassDialog(if (remove) "Remove PIN?" else "Set clinic PIN", { pinDialog = false },
+            if (remove) "Remove PIN" else "Set PIN", busy, error, confirm = {
+                error = if (remove) {
+                    if (value.length < 6) "Enter your current PIN." else null
+                } else pinError(value, repeat)
+                if (error == null) {
+                    pinDialog = false
+                    configurePin(value, remove)
+                }
+            }) {
+            if (remove) Text("Biometrics will be the only way to unlock. Changing enrollment may permanently block access. Keep an encrypted backup.")
+            PinInput(if (remove) "Current PIN" else "New PIN", value, { value = it })
+            if (!remove) PinInput("Confirm PIN", repeat, { repeat = it })
+        }
+    }
     val profile = state.clinic
     val prefs = state.preferences
     ScrollPage {
@@ -82,12 +104,17 @@ fun Settings(
                 }
                 Switch(
                     checked = state.biometric, onCheckedChange = { biometric() },
-                    enabled = !busy && (state.biometric || available),
+                    enabled = !busy && state.hasPin && (state.biometric || available),
                     modifier = Modifier.semantics { contentDescription = "Biometric unlock" },
                 )
             }
             HorizontalDivider()
-            TextButton(changePin, Modifier.fillMaxWidth()) {
+            if (state.biometric && (available || !state.hasPin)) {
+                TextButton({ pinDialog = true }, Modifier.fillMaxWidth()) {
+                    Text(if (state.hasPin) "Remove PIN" else "Set clinic PIN")
+                }
+            }
+            if (state.hasPin) TextButton(changePin, Modifier.fillMaxWidth()) {
                 Glyph(R.drawable.ic_key_round)
                 Spacer(Modifier.width(12.dp))
                 Text("Change PIN", Modifier.weight(1f))

@@ -23,6 +23,8 @@ class ClinicSession internal constructor(
     val finance = FinanceRepository(database)
     val dental: DentalRepository = LocalDentalRepository(database)
 
+    fun addPin(vault: CredentialVault, pin: String) = vault.setFirstPin(pin, secret)
+
     fun enableBiometric(vault: CredentialVault, authenticated: Cipher) {
         vault.enroll(authenticated, secret)
     }
@@ -49,6 +51,11 @@ class SessionGateway @Inject constructor(
     suspend fun setup(profile: Clinic, pin: String): ClinicSession {
         check(status() == null)
         return open(vault.create(profile, pin))
+    }
+
+    suspend fun setupBiometric(clinic: Clinic, authenticated: Cipher): ClinicSession {
+        check(status() == null)
+        return open(vault.createBiometric(clinic, authenticated))
     }
 
     suspend fun login(pin: String) = open(vault.unlock(pin))

@@ -46,6 +46,22 @@ class OfflineTest {
 
     private fun gateway() = SessionGateway(database, CredentialVault(context, keys))
 
+    @Test fun biometricOnlySetupAndOptionalPinKeepOneUnlockMethod() = runBlocking {
+        val gateway = gateway()
+        val vault = gateway.vault
+        gateway.setupBiometric(clinic, vault.prepareSetup()).use {
+            assertFalse(vault.status()!!.hasPin)
+            assertTrue(runCatching { vault.disableBiometric() }.isFailure)
+            it.addPin(vault, pin)
+        }
+        gateway.login(pin).use { vault.removePin(pin) }
+        assertFalse(vault.status()!!.hasPin)
+        assertTrue(runCatching { gateway.login(pin) }.isFailure)
+        gateway.login(vault.prepareBiometric(false)).use {
+            assertEquals(clinic, it.clinic.observeClinic().first())
+        }
+    }
+
     @Test fun offlineWorkflowPersistsAcrossReopening() = runBlocking {
         assertNull(gateway().status())
         val id = gateway().setup(clinic, pin).use { session ->

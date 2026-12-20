@@ -65,7 +65,7 @@ class MainActivity : FragmentActivity() {
                 LocalSaveableStateRegistry provides null,
                 LocalTextInteraction provides session::touch,
             ) {
-                DocumentHost { ToothApp(session, available, { session.requestBiometric(::showPrompt) }, savedInstanceState == null) }
+                DocumentHost { ToothApp(session, available, { session.requestBiometric(::showPrompt) }, savedInstanceState == null) { session.requestSetup(it, ::showPrompt) } }
             }
         }
     }
@@ -99,7 +99,7 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable
-fun ToothApp(session: SessionViewModel, available: Boolean, biometric: () -> Unit, animate: Boolean = true) {
+fun ToothApp(session: SessionViewModel, available: Boolean, biometric: () -> Unit, animate: Boolean = true, setupBiometric: ((com.datazone.tooth.domain.Clinic) -> Unit)? = null) {
     val gate by session.gate.collectAsStateWithLifecycle()
     val busy by session.busy.collectAsStateWithLifecycle()
     val message by session.message.collectAsStateWithLifecycle()
@@ -118,7 +118,7 @@ fun ToothApp(session: SessionViewModel, available: Boolean, biometric: () -> Uni
                 splash || gate == Gate.Starting -> Splash()
                 open != null -> Workspace(open, session, busy, message, available, biometric)
                 else -> PremiumBackground { Welcome(
-                    gate, busy, message, available, session::setup, session::login, biometric, session::refresh,
+                    gate, busy, message, available, session::setup, session::login, biometric, session::refresh, setupBiometric,
                 ) }
             }
         }

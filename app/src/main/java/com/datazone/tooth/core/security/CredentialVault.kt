@@ -31,7 +31,7 @@ private data class Record(
     val attempts: Attempts = Attempts(),
 )
 
-data class VaultStatus(val biometric: Boolean, val delayMillis: Long)
+data class VaultStatus(val biometric: Boolean, val delayMillis: Long, val hasPin: Boolean)
 
 /** Versioned, authenticated, device-bound file. All calls run on the IO dispatcher. */
 @Singleton
@@ -50,15 +50,29 @@ class CredentialVault @Inject constructor(
     fun status(): VaultStatus? {
         if (!file.baseFile.exists() && !File(file.baseFile.path + ".bak").exists()) return null
         val record = read()
-        return VaultStatus(record.biometric.isNotEmpty(), record.attempts.remainingMillis(now()))
+        return VaultStatus(record.biometric.isNotEmpty(), record.attempts.remainingMillis(now()), record.wrapped.isNotEmpty())
     }
 
     // First launch can be interrupted between writing the key and committing Room.
     // Keep the profile sealed under the random DB secret until initialization commits.
     @Synchronized
     fun create(clinic: Clinic, pin: String): ByteArray {
+        require(pinError(pin, pin) == null)
+        return initialize(clinic, pin, null)
+    }
+
+    @Synchronized
+    fun prepareSetup(): Cipher {
         check(status() == null)
-        require(clinic.errors().isEmpty() && pinError(pin, pin) == null)
+        return encryptor(keys.biometric(create = true))
+    }
+
+    @Synchronized
+    fun createBiometric(clinic: Clinic, authenticated: Cipher) = initialize(clinic, null, authenticated)
+
+    private fun initialize(clinic: Clinic, pin: String?, biometric: Cipher?): ByteArray {
+        check(status() == null)
+        require(clinic.errors().isEmpty())
         val secret = randomBytes(32)
         val salt = randomBytes(16)
         val profile = pack {
@@ -68,7 +82,8 @@ class CredentialVault @Inject constructor(
             writeUTF(clinic.address)
         }
         val record = Record(
-            salt, encryptor(pinKey(pin, salt)).seal(secret),
+            salt, if (pin == null) byteArrayOf() else encryptor(pinKey(pin, salt)).seal(secret),
+            biometric = if (pin == null) checkNotNull(biometric).seal(secret) else byteArrayOf(),
             pendingClinic = encryptor(SecretKeySpec(secret, "AES")).seal(profile),
         )
         profile.fill(0)
@@ -92,6 +107,7 @@ class CredentialVault @Inject constructor(
     @Synchronized
     fun unlock(pin: String): ByteArray {
         val record = read()
+        check(record.wrapped.isNotEmpty())
         val delay = record.attempts.remainingMillis(now())
         if (delay > 0) throw PinRejected(delay)
         // Reserve an attempt before doing expensive verification, even across process death.
@@ -144,8 +160,25 @@ class CredentialVault @Inject constructor(
     }
 
     @Synchronized
+    fun setFirstPin(pin: String, secret: ByteArray) {
+        val record = read()
+        require(record.wrapped.isEmpty() && record.biometric.isNotEmpty() && pinError(pin, pin) == null)
+        val salt = randomBytes(16)
+        write(record.copy(salt = salt, wrapped = encryptor(pinKey(pin, salt)).seal(secret)))
+    }
+
+    @Synchronized
+    fun removePin(current: String) {
+        check(read().biometric.isNotEmpty())
+        unlock(current).fill(0)
+        write(read().copy(wrapped = byteArrayOf()))
+    }
+
+    @Synchronized
     fun disableBiometric() {
-        write(read().copy(biometric = byteArrayOf()))
+        val record = read()
+        check(record.wrapped.isNotEmpty())
+        write(record.copy(biometric = byteArrayOf()))
         keys.forgetBiometric()
     }
 

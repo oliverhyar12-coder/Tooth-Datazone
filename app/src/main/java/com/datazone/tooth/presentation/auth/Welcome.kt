@@ -90,6 +90,7 @@ fun Welcome(
     onLogin: (String) -> Unit,
     biometric: () -> Unit,
     retry: () -> Unit,
+    setupBiometric: ((Clinic) -> Unit)? = null,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 820.dp
@@ -112,7 +113,7 @@ fun Welcome(
                     }
                     Panel(padding = if (wide) 26.dp else 18.dp) {
                         when (gate) {
-                            Gate.Setup -> Setup(busy, message, onSetup)
+                            Gate.Setup -> Setup(busy, message, onSetup, setupBiometric.takeIf { biometricAvailable })
                             is Gate.Locked -> Lock(gate, busy, message, biometricAvailable, onLogin, biometric)
                             else -> EmptyState(
                                 "Clinic storage unavailable",
@@ -128,7 +129,8 @@ fun Welcome(
 }
 
 @Composable
-private fun Setup(busy: Boolean, message: String?, onSetup: (Clinic, String) -> Unit) {
+private fun Setup(busy: Boolean, message: String?, onSetup: (Clinic, String) -> Unit, setupBiometric: ((Clinic) -> Unit)?) {
+    var onlyBiometric by remember { mutableStateOf(false) }
     var clinic by remember { mutableStateOf(Clinic()) }
     var pin by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
@@ -139,19 +141,29 @@ private fun Setup(busy: Boolean, message: String?, onSetup: (Clinic, String) -> 
     }
     fun submit() {
         tried = true
-        if (!busy && clinic.errors().isEmpty() && pinError(pin, confirm) == null) onSetup(clinic, pin)
+        if (busy || clinic.errors().isNotEmpty()) return
+        if (onlyBiometric) setupBiometric?.invoke(clinic)
+        else if (pinError(pin, confirm) == null) onSetup(clinic, pin)
     }
     Text("Set up your clinic", style = type.headlineMedium)
     Text("Enter your practice details. All fields are required.", style = type.bodyMedium, color = colors.onSurfaceVariant)
     ClinicInputs(clinic, tried) { clinic = it }
     HorizontalDivider()
     Text("Protect your records", style = type.titleMedium)
-    Text(
-        "Choose 6 to 12 digits. Keep your PIN safe. Set up an encrypted backup in Settings.",
-        style = type.bodyMedium, color = colors.onSurfaceVariant,
-    )
-    PinInput("Create PIN", pin, { pin = it })
-    PinInput("Confirm PIN", confirm, { confirm = it }, if (tried) pinError(pin, confirm) else null, ::submit)
+    if (setupBiometric != null) Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Use only strong biometrics", Modifier.weight(1f))
+        Switch(onlyBiometric, { onlyBiometric = it })
+    }
+    if (onlyBiometric && setupBiometric != null) {
+        Text("Changing enrollment or losing biometric access can lock you out. Create an encrypted backup after setup.")
+    } else {
+        Text(
+            "Choose 6 to 12 digits. Keep your PIN safe. Set up an encrypted backup in Settings.",
+            style = type.bodyMedium, color = colors.onSurfaceVariant,
+        )
+        PinInput("Create PIN", pin, { pin = it })
+        PinInput("Confirm PIN", confirm, { confirm = it }, if (tried) pinError(pin, confirm) else null, ::submit)
+    }
     if (tried && clinic.errors().isNotEmpty()) ErrorLine("Check the clinic details above.")
     if (message != null) ErrorLine(message)
     PrimaryAction("Create clinic", ::submit, Modifier.fillMaxWidth(), R.drawable.ic_shield_check, busy)
@@ -179,14 +191,19 @@ private fun Lock(
     }
     Emblem(R.drawable.ic_lock_keyhole, 52.dp)
     Text("Welcome back", style = type.headlineMedium)
-    Text("Enter your PIN to unlock the clinic.", color = colors.onSurfaceVariant)
-    PinInput("Clinic PIN", pin, { pin = it }, done = ::submit)
-    if (seconds > 0) {
-        ErrorLine("Too many attempts. Try again in $seconds seconds.")
-    } else if (message != null) {
-        Text(message, color = colors.onSurfaceVariant, style = type.bodyMedium)
+    if (gate.hasPin) {
+        Text("Enter your PIN to unlock the clinic.", color = colors.onSurfaceVariant)
+        PinInput("Clinic PIN", pin, { pin = it }, done = ::submit)
+        if (seconds > 0) {
+            ErrorLine("Too many attempts. Try again in $seconds seconds.")
+        } else if (message != null) {
+            Text(message, color = colors.onSurfaceVariant, style = type.bodyMedium)
+        }
+        PrimaryAction("Unlock clinic", ::submit, Modifier.fillMaxWidth(), R.drawable.ic_arrow_right, busy, ready)
+    } else {
+        Text(if (available) "Verify your biometric to unlock this clinic." else "Strong biometric access is unavailable on this device.")
+        if (message != null) ErrorLine(message)
     }
-    PrimaryAction("Unlock clinic", ::submit, Modifier.fillMaxWidth(), R.drawable.ic_arrow_right, busy, ready)
     if (gate.biometric && available) {
         TextButton(biometric, Modifier.fillMaxWidth(), enabled = !busy) {
             Glyph(R.drawable.ic_fingerprint)

@@ -168,7 +168,7 @@ fun Workspace(
                             open, available, busy, { nav.navigate("settings/edit") },
                             { nav.navigate("settings/pin") },
                             { if (open.biometric) session.disableBiometric() else biometric() },
-                            session::updatePreferences, session::lock,
+                            session::updatePreferences, session::lock, session::configurePin,
                         )
                     }
                     composable("settings/edit") {
