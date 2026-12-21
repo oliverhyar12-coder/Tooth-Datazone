@@ -8,6 +8,7 @@ import com.datazone.tooth.data.database.ToothDatabase
 import com.datazone.tooth.data.database.Visit
 import com.datazone.tooth.data.repository.*
 import com.datazone.tooth.domain.Clinic
+import com.datazone.tooth.domain.Stage
 import com.datazone.tooth.domain.PatientInfo
 import com.datazone.tooth.domain.chart.*
 import com.datazone.tooth.domain.finance.*
@@ -57,6 +58,9 @@ class RecoveryTest {
                 currency = Tender.USD, date = day.toString()))
             repo.attach(expense, 1, attachment)
             repo.book(Visit(patientId = id, date = day.toString(), start = 640, duration = 35, reason = "Example"))
+            val plan = repo.care.plan(id, exam, 26, Condition.CROWN, emptySet(), "Sample plan")
+            repo.care.advance(id, plan, Stage.ONGOING, "In progress")
+            repo.care.attach(id, "Sample file", "application/pdf", "%PDF-1.7".toByteArray() + attachment)
             repo.backup.export(phrase, bytes)
         }
         temporaryClinic { db ->
@@ -69,6 +73,9 @@ class RecoveryTest {
             assertEquals("Fictional Example", repo.schedule(day).first().single().name)
             assertEquals(2, repo.history(3).first().size)
             assertArrayEquals(attachment, repo.image(1))
+            assertEquals(Stage.ONGOING, repo.care.pending(1).first().single().step.stage)
+            assertArrayEquals("%PDF-1.7".toByteArray() + attachment, repo.care.read(1, 1))
+            assertEquals(3, repo.care.events(1, 10).first().size)
         }
     }
 }

@@ -29,6 +29,7 @@ class FinanceRepository(private val db: ToothDatabase) {
     val currency = dao.currency().map { it ?: Tender.USD }.distinctUntilChanged()
     val categories = dao.categories().map { expenses + it }
     val backup = ClinicBackup(db)
+    val care = CareRepository(db)
     suspend fun currency(value: Tender) = dao.preference(FinancePreferences(currency = value))
     fun invoices(patient: Long, currency: Tender) = dao.invoices(patient, currency)
     fun debts(currency: Tender) = dao.debts(currency)
@@ -196,10 +197,13 @@ class FinanceRepository(private val db: ToothDatabase) {
                 "Another appointment overlaps this time."
             }
         }
-        if (visit.id == 0L) dao.book(visit) else {
+        val id = if (visit.id == 0L) dao.book(visit) else {
             val old = dao.visit(visit.id)
             require(old?.revision == visit.revision && old.patientId == visit.patientId) { STALE }
-            dao.reschedule(visit.copy(revision = visit.revision + 1))
+            check(dao.reschedule(visit.copy(revision = visit.revision + 1)) == 1)
+            visit.id
         }
+        db.care().audit(RecordEvent(patientId = visit.patientId, action = "Visit #$id · ${visit.status.label}",
+            detail = "${visit.date} · ${java.time.LocalTime.ofSecondOfDay(visit.start * 60L)} · ${visit.duration} min\n${visit.reason}"))
     }
 }

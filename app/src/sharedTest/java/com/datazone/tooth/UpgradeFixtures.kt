@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.junit.Assert.*
 
+const val SCHEMA_V4 = "com.datazone.tooth.data.database.ToothDatabase/4.json"
 const val SCHEMA_V3 = "com.datazone.tooth.data.database.ToothDatabase/3.json"
 const val SCHEMA_V2 = "com.datazone.tooth.data.database.ToothDatabase/2.json"
 const val SCHEMA_V1 = "com.datazone.tooth.data.database.ToothDatabase/1.json"
@@ -52,11 +53,17 @@ suspend fun verifyUpgrade(context: Context, schema: String, factory: SupportSQLi
                     (15,'test two','2025550101','2025-01-01',0,100,200,
                      'Test Two','1980-02-01','UNSPECIFIED','2025550101','','','')
             """)
-            if (version == 3) {
+            if (version >= 3) {
                 db.execSQL("INSERT INTO dental_exams(id,patientId,examDate,dentition,createdAt,note) VALUES (1,7,'2025-01-10','PERMANENT',1,'Earlier exam')")
                 db.execSQL("INSERT INTO exam_teeth(id,examId,fdi) VALUES (1,1,16)")
                 db.execSQL("INSERT INTO dental_changes(id,toothId,action,reason,recordedAt) VALUES (1,1,'ADD','',1)")
                 db.execSQL("INSERT INTO clinical_conditions VALUES (1,'CROWN','COMPLETED',0)")
+            }
+            if (version >= 4) {
+                db.execSQL("INSERT INTO appointments VALUES(9,15,'2025-02-11',540,30,'Sample visit','BOOKED',1)")
+                db.execSQL("INSERT INTO finance_preferences VALUES(1,'LBP')")
+                db.execSQL("""INSERT INTO entries (id,kind,currency,amount,date,category,method,description,supplier,cadence,occurrence,archived,revision)
+                    VALUES (9,'EXPENSE','LBP',450000,'2025-01-06','Rent','CASH','','','ONCE',0,0,1)""")
             }
             if (version >= 2) {
                 db.execSQL("UPDATE patients SET allergies='Test allergy', bloodType='B_POS' WHERE id=15")
@@ -79,6 +86,7 @@ suspend fun verifyUpgrade(context: Context, schema: String, factory: SupportSQLi
                 email = "example@example.org", bloodType = BloodType.AB_NEG,
                 allergies = "Example allergy", chronicDiseases = "Condition", medications = "Sample medication",
                 surgeries = "Sample procedure", medicalHistory = "Previous history", notes = "Updated note",
+                dentalHistory = "Sample prior care", alerts = "Sample alert",
             )
             val sample = Finding(Condition.CARIES, setOf(Face.O, Face.P), notes = "Test note", attention = true)
             open().useDatabase { db ->
@@ -91,6 +99,7 @@ suspend fun verifyUpgrade(context: Context, schema: String, factory: SupportSQLi
                 finance.save(com.datazone.tooth.data.database.Entry(kind = com.datazone.tooth.domain.finance.EntryKind.CHARGE,
                     currency = com.datazone.tooth.domain.finance.Tender.USD, amount = 12345, date = "2025-02-10",
                     category = "Filling", patientId = 15), 5000)
+                finance.care.plan(15, examId, 26, Condition.FILLING, setOf(Face.O), "Example plan")
                 val clinic = LocalClinicRepository(db)
                 assertEquals(2L, repo.count().first())
                 assertEquals("Sample Dental", clinic.observeClinic().first().name)
@@ -118,8 +127,15 @@ suspend fun verifyUpgrade(context: Context, schema: String, factory: SupportSQLi
                 assertEquals(2, saved.count)
                 assertEquals(listOf(26), saved.attention)
                 assertEquals(sample, dental.revisions(15, saved.id).first().first().finding)
-                assertEquals(7345L, db.finance().row(1)!!.remaining)
-                if (version == 3) {
+                val finance = com.datazone.tooth.data.repository.FinanceRepository(db)
+                assertEquals(7345L, finance.invoices(15, com.datazone.tooth.domain.finance.Tender.USD).first().single().remaining)
+                assertEquals(26, finance.care.pending(15).first().single().fdi)
+                if (version >= 4) {
+                    assertEquals(450000L, finance.row(9)!!.entry.amount)
+                    assertEquals("Sample visit", db.finance().visit(9)!!.reason)
+                    assertEquals(com.datazone.tooth.domain.finance.Tender.LBP, finance.currency.first())
+                }
+                if (version >= 3) {
                     assertEquals("Earlier exam", dental.exams(7).first().single().note)
                     assertEquals(Condition.CROWN, dental.revisions(7, 1).first().single().finding!!.condition)
                 } else assertTrue(dental.exams(7).first().isEmpty())
@@ -127,7 +143,7 @@ suspend fun verifyUpgrade(context: Context, schema: String, factory: SupportSQLi
                     assertEquals("Test allergy", repo.find(15).first()!!.info.allergies)
                     assertEquals(BloodType.B_POS, repo.find(15).first()!!.info.bloodType)
                 }
-                assertEquals(4, db.openHelper.readableDatabase.version)
+                assertEquals(5, db.openHelper.readableDatabase.version)
             }
         } finally {
             context.deleteDatabase(name)

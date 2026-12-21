@@ -1,6 +1,11 @@
 package com.datazone.tooth
 
 import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
+import com.datazone.tooth.core.VisitReminders
+import com.datazone.tooth.data.database.VisitTime
+import java.time.LocalDateTime
 import android.content.pm.PackageManager
 import android.provider.Settings
 import android.view.WindowManager
@@ -12,6 +17,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.datazone.tooth.domain.*
 import com.datazone.tooth.presentation.finance.writeReceipt
 import com.datazone.tooth.presentation.finance.writeReport
+import com.datazone.tooth.presentation.finance.writeInvoice
 import java.io.ByteArrayOutputStream
 import com.datazone.tooth.data.database.Entry
 import com.datazone.tooth.data.database.Visit
@@ -91,6 +97,25 @@ class InstalledUpgradeTest {
                 checkDentalUpgrade(session.dental, record.id, "verify")
                 checkFinance(session.finance, record.id, financePhase, session.clinic)
             }
+            if (financePhase == "verify" && args.getString("checkReminders") == "yes") {
+                val reminders = VisitReminders(context)
+                check(!reminders.enabled() && reminders.allowed())
+                val soon = LocalDateTime.now().plusMinutes(20)
+                val sampleTime = VisitTime(soon.toLocalDate().toString(), soon.hour * 60 + soon.minute)
+                val manager = context.getSystemService(NotificationManager::class.java)
+                try {
+                    reminders.sync(listOf(sampleTime), enable = true)
+                    reminders.receive()
+                    val posted = withTimeout(10_000) {
+                        while (manager.activeNotifications.none { it.id == 8 }) kotlinx.coroutines.delay(100)
+                        manager.activeNotifications.single { it.id == 8 }.notification
+                    }
+                    assertEquals(Notification.VISIBILITY_SECRET, posted.visibility)
+                    assertEquals("An appointment is coming up. Open the clinic schedule.",
+                        posted.extras.getString(Notification.EXTRA_TEXT))
+                } finally { reminders.disable() }
+                assertFalse(reminders.enabled())
+            }
             scenario.moveToState(Lifecycle.State.CREATED)
             assertTrue(vm.gate.value is Gate.Locked)
             scenario.moveToState(Lifecycle.State.RESUMED)
@@ -146,6 +171,9 @@ class InstalledUpgradeTest {
         val statement = repo.statement(Tender.USD, Period.DAY.range(day))
         assertEquals(2800L, statement.report.totals.net)
         val bytes = ByteArrayOutputStream()
+        writeInvoice(invoice, clinic, bytes)
+        assertTrue(bytes.toString("ISO-8859-1").startsWith("%PDF"))
+        bytes.reset()
         writeReport(statement, clinic, bytes)
         assertTrue(bytes.toString("ISO-8859-1").startsWith("%PDF"))
         bytes.reset()

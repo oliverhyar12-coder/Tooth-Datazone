@@ -96,6 +96,7 @@ fun PatientRecord(
                                 }
                             }
                     }
+                    if (info.alerts.isNotBlank()) AlertBanner(info.alerts)
                     if (section != ProfileSection.MEDICAL) {
                         val known = info.allergies.isNotBlank()
                         Surface(
@@ -159,7 +160,12 @@ fun PatientRecord(
                         }
                     }
                 }
-                if (section == ProfileSection.OVERVIEW) PatientFinance(patient)
+                if (section == ProfileSection.OVERVIEW) {
+                    TreatmentTimeline(patient) { chart(id, it) }
+                    PatientFinance(patient)
+                }
+                if (section == ProfileSection.NOTES) Attachments(patient)
+                RecordHistory(patient)
             }
             if (confirm) AlertDialog(
                 onDismissRequest = { confirm = false },
@@ -201,6 +207,7 @@ private fun MedicalDetails(info: PatientInfo) {
     LabeledValue("Chronic diseases", info.chronicDiseases.ifBlank { "Unknown" }, R.drawable.ic_heart_pulse)
     LabeledValue("Current medications", info.medications.ifBlank { "Unknown" }, R.drawable.ic_pill)
     LabeledValue("Previous surgeries", info.surgeries.ifBlank { "Unknown" }, R.drawable.ic_cross)
+    LabeledValue("Dental history", info.dentalHistory.ifBlank { "Unknown" }, R.drawable.ic_history)
     LabeledValue("Additional history", info.medicalHistory.ifBlank { "Unknown" }, R.drawable.ic_history)
 }
 

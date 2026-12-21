@@ -2,6 +2,7 @@ package com.datazone.tooth.data.repository
 
 import androidx.room.withTransaction
 import com.datazone.tooth.data.database.PatientEntity
+import com.datazone.tooth.data.database.RecordEvent
 import com.datazone.tooth.data.database.ToothDatabase
 import com.datazone.tooth.domain.*
 import java.time.LocalDate
@@ -22,12 +23,17 @@ class LocalPatientRepository(private val database: ToothDatabase) : PatientRepos
         require(limit > 0)
         val term = text.nameKey()
         val phone = if (term.all { it in "+0123456789(). -" }) term.digits() else ""
-        when (order) {
-            SortOrder.NEWEST -> dao.newest(archived, term, phone, limit)
-            SortOrder.OLDEST -> dao.oldest(archived, term, phone, limit)
-            SortOrder.NAME -> dao.alphabetical(archived, term, phone, limit)
-            SortOrder.UPDATED -> dao.updated(archived, term, phone, limit)
+        val today = LocalDate.now()
+        val list = when (order) {
+            SortOrder.NEWEST -> dao::newest
+            SortOrder.OLDEST -> dao::oldest
+            SortOrder.NAME -> dao::alphabetical
+            SortOrder.UPDATED -> dao::updated
         }
+        list(archived, term, phone, limit, filters.gender?.name.orEmpty(), filters.alerts, filters.allergy,
+            if (filters.children) today.minusYears(18).toString() else "",
+            if (filters.thisMonth) today.withDayOfMonth(1).toString() else "",
+            if (filters.thisMonth) today.toString() else "9999-12-31", filters.openPlans)
     }
 
     override fun find(id: Long) = dao.find(id).map { it?.toPatient() }
@@ -37,7 +43,7 @@ class LocalPatientRepository(private val database: ToothDatabase) : PatientRepos
         return database.withTransaction {
             val row = info.normalized().toRow()
             checkDuplicates(row, reviewed)
-            dao.add(row)
+            dao.add(row).also { database.care().audit(RecordEvent(patientId = it, action = "Registered", detail = "")) }
         }
     }
 
@@ -60,6 +66,11 @@ class LocalPatientRepository(private val database: ToothDatabase) : PatientRepos
                 checkDuplicates(row, reviewed)
             }
             check(dao.update(row) == 1)
+            val before = existing.toPatient().info.fields()
+            val after = row.toPatient().info.fields()
+            val changed = before.keys.filter { before[it] != after[it] }
+            if (changed.isNotEmpty()) database.care().audit(RecordEvent(patientId = id, action = "Profile updated",
+                detail = changed.joinToString("\n\n") { "$it\nBefore · ${before[it].orEmpty().ifBlank { "Unknown" }}\nAfter · ${after[it].orEmpty().ifBlank { "Unknown" }}" }))
         }
     }
 
@@ -81,7 +92,10 @@ class LocalPatientRepository(private val database: ToothDatabase) : PatientRepos
     }
 
     override suspend fun setArchived(id: Long, archived: Boolean) {
-        if (dao.setArchived(id, archived, System.currentTimeMillis()) != 1) throw StalePatient()
+        database.withTransaction {
+            if (dao.setArchived(id, archived, System.currentTimeMillis()) != 1) throw StalePatient()
+            database.care().audit(RecordEvent(patientId = id, action = if (archived) "Archived" else "Restored", detail = ""))
+        }
     }
 }
 
@@ -92,6 +106,7 @@ private fun PatientEntity.toPatient() = Patient(
         address = address, emergencyContact = emergencyContact, notes = notes,
         bloodType = bloodType, allergies = allergies, chronicDiseases = chronicDiseases,
         medications = medications, surgeries = surgeries, medicalHistory = medicalHistory,
+        dentalHistory = dentalHistory, alerts = alerts,
     ),
 )
 
@@ -104,8 +119,17 @@ private fun PatientInfo.toRow(existing: PatientEntity? = null): PatientEntity {
         address = address, emergencyContact = emergencyContact, notes = notes,
         bloodType = bloodType, allergies = allergies, chronicDiseases = chronicDiseases,
         medications = medications, surgeries = surgeries, medicalHistory = medicalHistory,
+        dentalHistory = dentalHistory, alerts = alerts,
         registered = existing?.registered ?: LocalDate.now().toString(),
         archived = existing?.archived ?: false, createdAt = existing?.createdAt ?: now,
         modifiedAt = if (existing == null) now else maxOf(now, existing.modifiedAt + 1),
     )
 }
+
+private fun PatientInfo.fields() = linkedMapOf(
+    "Name" to name, "Birth date" to birthDate, "Gender" to gender.label, "Phone" to phone, "Address" to address,
+    "Emergency contact" to emergencyContact, "Email" to email, "Blood type" to bloodType.label,
+    "Allergies" to allergies, "Chronic diseases" to chronicDiseases, "Medications" to medications,
+    "Surgeries" to surgeries, "Medical history" to medicalHistory, "Dental history" to dentalHistory,
+    "Medical alerts" to alerts, "Clinical notes" to notes,
+)

@@ -472,4 +472,72 @@ class LayoutTest {
         awaitText("No cash flow yet")
         ui.onNodeWithText("Net  $1,750.00").assertDoesNotExist()
     }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun chartPlanMovesToProcedureAndPatientTimeline() {
+        openChart(Dentition.MIXED, ThemeMode.LIGHT)
+        ui.onNodeWithTag("tooth-55").performClick()
+        awaitText("Plan treatment")
+        ui.onNodeWithText("Plan treatment").performScrollTo().performClick()
+        awaitText("Save plan")
+        ui.onNodeWithText("Plan notes").performScrollTo().performTextInput("Sample restoration")
+        ui.onNodeWithText("Save plan").performClick()
+        awaitText("Start")
+        ui.onNodeWithText("Start").performScrollTo().performClick()
+        awaitText("Ongoing · FDI 55")
+        ui.onNodeWithText("Confirm").performClick()
+        awaitText("Complete")
+        ui.onNodeWithText("Complete").performScrollTo().assertIsDisplayed()
+        snapshot("active-treatment")
+        ui.onNodeWithText("Complete").performClick()
+        awaitText("Completed · FDI 55")
+        ui.onNodeWithText("Confirm").performClick()
+        awaitText("Completed procedure")
+        ui.onNodeWithContentDescription("Back to patient").performClick()
+        awaitText("Treatment timeline")
+        ui.onNodeWithText("Treatment timeline").performScrollTo().performClick()
+        awaitText("Sample restoration")
+        ui.onAllNodesWithText("Sample restoration").onFirst().performScrollTo().assertIsDisplayed()
+        snapshot("timeline")
+    }
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun filterPatientsAndNavigateCalendarViews() {
+        workspace(ThemeMode.DARK, more = true)
+        ui.onNodeWithText("Patients").performClick()
+        awaitText("Advanced filters")
+        ui.onNodeWithText("Advanced filters").performClick()
+        ui.onNodeWithText("Allergy field recorded").performClick()
+        ui.onNodeWithText("Apply filters").performClick()
+        awaitText("Filters  ·  1")
+        awaitText("Casey Sample")
+        ui.onNodeWithText("Avery Sample").assertDoesNotExist()
+        ui.onNodeWithText("Schedule").performClick()
+        awaitText("Week")
+        ui.onNodeWithText("Week").performClick()
+        awaitText("Mo")
+        ui.onNodeWithContentDescription("Next week").performClick()
+        awaitText("Go to today")
+        ui.onNodeWithText("Month").performClick()
+        awaitText("Mo")
+        ui.onNodeWithText("Go to today").performClick()
+        awaitText("Mo")
+        snapshot("calendar-phone")
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun dashboardShowsRealCareActivity() {
+        openChart(Dentition.PERMANENT, ThemeMode.LIGHT)
+        val exam = runBlocking { LocalDentalRepository(database).exams(1).first().first() }
+        runBlocking {
+            FinanceRepository(database).care.plan(1, exam.id, 36, Condition.CROWN, emptySet(), "Sample")
+        }
+        ui.onNodeWithContentDescription("Back to patient").performClick()
+        awaitText("Patient profile")
+        ui.onNodeWithText("Dashboard").performClick()
+        awaitText("Most common treatments")
+        awaitText("0 of 1")
+        ui.onNodeWithText("Filling").performScrollTo().assertIsDisplayed()
+        snapshot("clinical-activity")
+    }
 }

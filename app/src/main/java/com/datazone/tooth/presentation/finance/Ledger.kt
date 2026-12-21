@@ -252,6 +252,11 @@ private fun Review(row: LedgerRow, clinic: Clinic) {
         if (item.archived) Text("Archived", color = colors.error)
         else when (item.kind) {
             EntryKind.CHARGE -> {
+                TextButton({ documents.launch(Transfer(Operation.INVOICE, id = item.id, revision = item.revision)) }) {
+                    Glyph(R.drawable.ic_file_down)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Save invoice PDF")
+                }
                 AmountLine(row.status, item.currency.format(row.remaining) + " due")
                 if (row.remaining > 0) GlassButton("Record payment", { vm.show(Sheet.Editor(EntryKind.INCOME, invoice = row)) })
             }

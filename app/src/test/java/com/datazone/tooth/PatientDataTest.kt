@@ -37,6 +37,11 @@ class PatientDataTest {
         verifyUpgrade(context, schema, FrameworkSQLiteOpenHelperFactory())
     }
 
+    @Test fun upgradeV4PreservesVisitsCurrencyAndLedger() = runBlocking {
+        val schema = checkNotNull(javaClass.getResourceAsStream("/$SCHEMA_V4")).bufferedReader().use { it.readText() }
+        verifyUpgrade(context, schema, FrameworkSQLiteOpenHelperFactory())
+    }
+
     @Test fun upgradeV3PreservesChartAndPersistsPayments() = runBlocking {
         val schema = checkNotNull(javaClass.getResourceAsStream("/$SCHEMA_V3")).bufferedReader().use { it.readText() }
         verifyUpgrade(context, schema, FrameworkSQLiteOpenHelperFactory())

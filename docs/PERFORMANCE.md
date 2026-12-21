@@ -50,3 +50,20 @@ The comparison isolates specific index lookups. The production ledger additional
 1. Run release-like builds with stable signing and the same fixture on a maintained midrange phone and a high-refresh tablet. Test portrait, landscape, keyboard resize, split screen and reduced motion.
 2. Run AndroidX Macrobenchmark cold and warm starts, encrypted unlock, chart panning, scrolling the register, recording a payment and running a year report. Compare frame deadlines at 60, 90 and 120 Hz. Measure CPU, GPU overdraw, heap, GC, thermal throttling and power with and without dialog blur.
 3. Repeat with a large synthetic register, several years of payments and many image attachments. Inspect query plans, restore duration and peak disk use. Evaluate keyset pagination, full-text search and a custom Baseline Profile from measured hot paths. No custom Baseline Profile or frame-rate guarantee is included here.
+
+## Milestone 4 implementation
+
+Clinical list reads select file metadata only. Previews load when requested and subsample images to a maximum dimension of about 2,048 pixels. The encrypted database stores the original bytes in 256 KiB chunks. Patient history and timelines initially request ten visible events plus a next-page check. Calendar reads are date bounded. Dashboard counts, groupings and top procedures run in SQLite. The unlocked workspace observes distinct calendar dates for reminders, avoiding a whole-workspace update at each minute tick. A single inexact alarm handles the next eligible visit.
+
+### Patient plan lookup
+
+A host experiment used the exported version 5 schema in SQLite 3.53.1 in memory with automatic indexes disabled and no prior `ANALYZE`. It populated 10,000 fictional patients with one exam and ten teeth each, and one open plan for each of the 100,000 teeth. The lookup requested all open plans for patient 3489. Both variants returned the same ten rows including the exam metadata. The query materialized each result in Python. Measurements use process CPU time, with five warm-up reads and the median of 31 subsequent reads.
+
+| Query | Initial index | Median CPU time |
+| --- | --- | ---: |
+| Original ordinary join order | `index_treatment_steps_stage` | 9.960 ms |
+| Patient exams first | `index_dental_exams_patientId_examDate_id` | 0.013 ms |
+
+SQLite can start with every planned or ongoing step when statistics are absent. The patient and filter queries use SQLite’s explicit `CROSS JOIN` ordering with join predicates so the planner seeks that patient’s exams and teeth before reading plan steps. The stage index remains available for clinic-wide aggregates. These timings isolate a query pattern on the host. SQLCipher costs, device storage, distribution of active plans, planner statistics and Compose rendering will affect actual latency.
+
+Room serializes writes during a consistent backup. Measure contention, storage headroom and recovery time with realistic file volumes before rollout. Earlier 0.4.0 measurements above are historical. They do not establish frame rate, energy use or device performance for 0.5.0.

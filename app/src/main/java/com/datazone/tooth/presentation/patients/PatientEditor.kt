@@ -185,6 +185,8 @@ private fun MedicalInputs(info: PatientInfo, errors: Map<Field, String>, update:
             Options(info.bloodType, BloodType.entries, BloodType::label,
                 { update(info.copy(bloodType = it)) }, icon = R.drawable.ic_droplet)
         }
+        GlassTextField("Medical alerts", info.alerts, { update(info.copy(alerts = it)) },
+            error = errors[Field.ALERTS], lines = 2)
         GlassTextField("Allergies", info.allergies, { update(info.copy(allergies = it)) },
             error = errors[Field.ALLERGIES], lines = 2)
         GlassTextField("Chronic diseases", info.chronicDiseases, { update(info.copy(chronicDiseases = it)) },
@@ -193,6 +195,8 @@ private fun MedicalInputs(info: PatientInfo, errors: Map<Field, String>, update:
             error = errors[Field.MEDICATIONS], lines = 2)
         GlassTextField("Previous surgeries", info.surgeries, { update(info.copy(surgeries = it)) },
             error = errors[Field.SURGERIES], lines = 2)
+        GlassTextField("Dental history", info.dentalHistory, { update(info.copy(dentalHistory = it)) },
+            error = errors[Field.DENTAL], lines = 3)
         GlassTextField("Additional history", info.medicalHistory, { update(info.copy(medicalHistory = it)) },
             error = errors[Field.HISTORY], lines = 3)
     }

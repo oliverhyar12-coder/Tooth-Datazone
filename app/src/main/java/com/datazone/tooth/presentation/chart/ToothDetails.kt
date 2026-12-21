@@ -78,6 +78,7 @@ internal fun ToothDetails(state: DentalState, vm: DentalViewModel, open: (FormTa
             }
             chart.revisions.filter { it.fdi == fdi && it.id < 0 && it.change.kind == ChangeKind.INVALIDATE }
                 .forEach { Text("Invalidation pending  ·  " + it.change.reason, color = colors.error, style = type.bodyMedium) }
+            if (selection.ids.size == 1) ToothTreatments(chart.exam, fdi, state.editable, state.dirty)
             ToothHistory(vm, chart, fdi)
         }
     }

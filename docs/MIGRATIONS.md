@@ -50,12 +50,23 @@ Room generates the additive migration from the exported version 3 and 4 schemas.
 
 A single Room transaction validates identity, currency, treatment link, invoice capacity and revision, then posts the charge, any initial payment and audit snapshots. Payment rows point to charges. Totals exclude archived entries and count only cash movements. Outstanding balances include archived patients so archiving a patient cannot erase a debt. Appointment overlap checks and writes also share a transaction. No chart edit implicitly changes a financial entry.
 
-The logical backup format is specific to schema 4. New columns or tables require a compatible reader and recovery test as well as a Room migration. Backup recovery never copies a device credential or imports executable SQL.
+## Version 4 → 5
+
+Room generates an additive migration from the checked-in version 4 and 5 schemas. Existing IDs, keys, chart revisions, attachments, invoices, app settings and visits remain in the encrypted file. There is no data deletion or refiling of historical patients. Empty strings are the defaults for the new non-null patient columns `alerts` and `dentalHistory`. These mean unknown.
+
+| Added table | Integrity and access paths |
+| --- | --- |
+| `treatment_steps` | Append-only plan transitions. Indexed by tooth and stage. A unique predecessor and composite foreign key keep each chain on the same exam tooth. Completion has a unique link to the chart procedure. |
+| `record_events` | Patient foreign key, operation, detail and epoch timestamp, indexed by patient and sequence. Captures changes from this upgrade onward. |
+| `clinical_files` | Patient foreign key, label, MIME, size, timestamp and reversible archive state. A patient, archive and ID index keeps content out of list queries. |
+| `clinical_file_parts` | File foreign key and composite key of file ID and zero-based position. Chunks up to 256 KiB keep each blob below Android cursor-window and backup frame limits. |
+
+The portable writer now emits **TDZ5**, with the four new tables after the original fifteen. The reader accepts both TDZ4 and TDZ5. It checks the authenticated format, row sequence, allowed table order and column sets, required singleton rows, chunk continuity and lengths, plan completion links to the same patient, FDI site and procedure in a compatible exam, completion marker, end of stream and foreign keys. Legacy patient columns receive their new defaults. Unknown formats fail closed. Recovery never copies device credentials or executes SQL supplied by the file. Rehearse restoration on an empty installation before relying on a file.
 
 ## Testing and failure handling
 
-The shared `verifyUpgrade` fixture constructs a version 1, 2 or 3 database from the corresponding exported JSON. It seeds active and archived patients, clinic and preferences, opens version 4, checks the old data and ID sequence, writes patient, chart and billing fields and checks persistence after closing and reopening. It runs with framework SQLite in Robolectric and with SQLCipher in `EncryptedUpgradeTest`. [Testing](TESTING.md) also covers updating disposable installations of versions 1, 2 and 3 without clearing them.
+The shared `verifyUpgrade` fixture constructs a version 1, 2, 3 or 4 database from the corresponding exported JSON. It seeds active and archived patients, clinic and preferences, opens version 5, checks the old data and ID sequence, writes patient, chart and billing fields and checks persistence after closing and reopening. It runs with framework SQLite in Robolectric and with SQLCipher in `EncryptedUpgradeTest`. [Testing](TESTING.md) also covers updating disposable installations of versions 1 through 4 without clearing them.
 
-On a failed upgrade, preserve the device, database, vault and signing identity. Investigate the error on a disposable reproduction. Do not clear app storage, remove a key, reinstall an older build or construct a replacement clinic. A previously verified version 4 backup can be restored on a separate empty installation. It cannot recover later changes.
+On a failed upgrade, preserve the device, database, vault and signing identity. Investigate the error on a disposable reproduction. Do not clear app storage, remove a key, reinstall an older build or construct a replacement clinic. A previously verified version 4 or 5 backup can be restored on a separate empty installation. It cannot recover later changes.
 
 For a future change, increment the version, register an explicit migration, commit the new KSP export alongside earlier schemas and exercise each supported path on encrypted fixtures. Records belonging to a patient can reference `patients.id` through indexed foreign keys. Archiving must preserve associated data.

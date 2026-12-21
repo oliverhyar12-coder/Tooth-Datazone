@@ -141,6 +141,7 @@ fun Settings(
                 Text("Restore backup")
             }
         }
+        ClinicAutomation()
         Panel {
             Text("About Tooth Data Zone", style = type.titleLarge)
             Text("Developed by Data Zone   ·   Version ${BuildConfig.VERSION_NAME}", style = type.bodyMedium)

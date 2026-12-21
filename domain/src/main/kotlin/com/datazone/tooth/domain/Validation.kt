@@ -31,7 +31,7 @@ fun birthDateError(input: String, today: LocalDate = LocalDate.now()): String? {
 
 enum class Field {
     NAME, DENTIST, PHONE, ADDRESS, DOB, EMERGENCY, NOTES, EMAIL,
-    ALLERGIES, CHRONIC, MEDICATIONS, SURGERIES, HISTORY,
+    ALLERGIES, CHRONIC, MEDICATIONS, SURGERIES, HISTORY, DENTAL, ALERTS,
 }
 
 private val emailLocal = Regex("[A-Za-z0-9_+.!#$%&'*=/^{}|~?-]+")
@@ -71,6 +71,8 @@ fun PatientInfo.errors(today: LocalDate = LocalDate.now()): Map<Field, String> =
     checkLength(Field.MEDICATIONS, medications)
     checkLength(Field.SURGERIES, surgeries)
     checkLength(Field.HISTORY, medicalHistory)
+    checkLength(Field.DENTAL, dentalHistory)
+    if (alerts.length > 500) put(Field.ALERTS, "Use up to 500 characters.")
 }
 
 fun pinError(pin: String, confirm: String): String? = when {

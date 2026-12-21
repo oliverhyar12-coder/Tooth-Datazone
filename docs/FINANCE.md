@@ -6,7 +6,8 @@
 2. Choose **New invoice**. Select a completed procedure from this patient's odontogram if applicable, or enter a manual service. Supply a treatment cost, transaction date and description. A clinical observation alone cannot generate a charge.
 3. Leave **Paid now** blank for an unpaid invoice, enter the amount received for a partial payment, or choose **Mark paid in full**. Select the method and save. The charge and any initial payment commit together.
 4. Use **Record payment** for subsequent payments. Select an open invoice and enter the amount, or choose **Pay full balance**. The application rejects amounts exceeding the unpaid balance, a mismatched patient or currency, and payments predating the invoice.
-5. Expand **Payment history** and open the payment. Choose **Print receipt** for Android printing or **Save receipt** for a PDF. The receipt includes the invoice reference where applicable, payment ID, version, method and amount.
+5. Open an active charge and select **Save invoice PDF**. Confirm the clinic, patient, service, paid amount and balance before sharing. Invoices and receipts are readable outside the clinic. Validate local numbering and tax requirements separately.
+6. Expand **Payment history** and open the payment. Choose **Print receipt** for Android printing or **Save receipt** for a PDF. The receipt includes the invoice reference where applicable, payment ID, version, method and amount.
 
 **Finance → Income** also accepts standalone income, such as an unlinked consultation. Turn on **Apply to a patient invoice** for a patient payment. Enter each receipt once. **Balances** lists receivables per patient in the chosen currency. A manual invoice is a charge for one service. The clinical chart remains the source for the completed treatment count, including unbilled completed procedures. Clinical corrections and financial adjustments require separate review.
 
@@ -27,7 +28,7 @@ Weekly, monthly and annual expenses use the first posted date as their anchor. F
 
 ## Calendar
 
-**Schedule** shows a selected date and upcoming bookings. Select a day using the date button or arrows. Create a visit from the dashboard, schedule or patient profile. Times use the device’s local calendar and a 24-hour clock. The single-dentist schedule rejects overlaps and durations outside 5–720 minutes or crossing midnight. Open a booking to edit, mark attended or missed, or cancel. Today’s count excludes cancellations. Upcoming appointments include future bookings today. Calendar status does not automatically create clinical findings or payments.
+**Schedule** shows a day, week or month, the selected day’s bookings and upcoming appointments. Enable optional private reminders in Settings. Android may delay delivery. See the [clinical guide](MILESTONE4.md). Select a day using the date button or arrows. Create a visit from the dashboard, schedule or patient profile. Times use the device’s local calendar and a 24-hour clock. The single-dentist schedule rejects overlaps and durations outside 5–720 minutes or crossing midnight. Open a booking to edit, mark attended or missed, or cancel. Today’s count excludes cancellations. Upcoming appointments include future bookings today. Calendar status does not automatically create clinical findings or payments.
 
 ## Architecture
 

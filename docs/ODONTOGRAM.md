@@ -76,3 +76,9 @@ Navigation Compose scopes a `DentalViewModel` to the open chart. Its StateFlow c
 A licensed dentist should verify the orientation and numbering of every quadrant, seven-code surface vocabulary, primary and mixed positions, missing-tooth replacement conventions, condition combinations, procedure status and comparison workflow. Review the symbols with clinicians who have colour-vision differences. Validate clinical completeness for local recordkeeping, including whole-exam corrections, authorship, sign-off, change retention and audit requirements. The app uses the device clock and a single shared clinic identity. Revision history has no independent trusted timestamp, signature or tamper-proof audit service.
 
 Use fictional records until these checks, independent validation of encrypted recovery, security assessment and physical-device usability testing are complete. See [Security](SECURITY.md) and [Testing](TESTING.md).
+
+## Planning in Milestone 4
+
+Select one tooth with no pending chart changes and choose **Plan treatment**. Surface constraints and procedure labels follow the chart model. A plan may begin on an earlier examination and be completed on that or a later compatible examination. Confirm the visit date before completing. A plan is separate from the observed condition and does not replace it. A missing tooth and incompatible proposed restoration will prevent completion until a clinician reviews the record.
+
+The treatment timeline and clinical revision history are linked. Status changes append a new row. Completion writes a chart procedure and a reference to it atomically. Corrections remain visible in chart history. Review billing and plan history after a correction. See [Clinical management](MILESTONE4.md).

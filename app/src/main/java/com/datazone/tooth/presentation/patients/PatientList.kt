@@ -79,7 +79,7 @@ private fun Register(
 ) {
     val filter by vm.query.collectAsStateWithLifecycle()
     val state = rememberLazyListState()
-    LaunchedEffect(filter.text, filter.order, filter.archived) { state.scrollToItem(0) }
+    LaunchedEffect(filter.text, filter.order, filter.archived, filter.filters) { state.scrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 20.dp)) {
         item {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -111,6 +111,7 @@ private fun Register(
                         ) { Text(if (archived) "Archived" else "Active") }
                     }
                 }
+                PatientFilters(filter.filters) { vm.filter(filter.copy(filters = it)) }
                 SortSelector(filter.order) { vm.filter(filter.copy(order = it)) }
             }
             HorizontalDivider()
@@ -122,6 +123,10 @@ private fun Register(
                 val rows = result.value
                 if (rows.isEmpty()) item {
                     when {
+                        filter.filters.count > 0 -> EmptyState(
+                            "No matching patients", "Change or clear the current filters.", R.drawable.ic_search,
+                            "Clear filters", { vm.filter(filter.copy(filters = com.datazone.tooth.domain.RegisterFilters())) },
+                        )
                         filter.text.isNotBlank() -> EmptyState(
                             "No matching patients", "Check the spelling or switch between active and archived records.",
                             R.drawable.ic_search, "Clear search", { vm.filter(filter.copy(text = "")) },

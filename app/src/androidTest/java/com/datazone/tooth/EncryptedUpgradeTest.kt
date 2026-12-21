@@ -13,6 +13,7 @@ class EncryptedUpgradeTest {
     @Test fun upgradeFromV1() = migrate(SCHEMA_V1)
     @Test fun upgradeFromV2() = migrate(SCHEMA_V2)
 
+    @Test fun upgradeFromV4() = migrate(SCHEMA_V4)
     @Test fun upgradeFromV3() = migrate(SCHEMA_V3)
 
     private fun migrate(asset: String) = runBlocking {

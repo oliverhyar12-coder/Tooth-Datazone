@@ -106,5 +106,5 @@ interface FinanceDao {
     @Query("SELECT * FROM appointments WHERE id=:id")
     suspend fun visit(id: Long): Visit?
     @Insert suspend fun book(value: Visit)
-    @Update suspend fun reschedule(value: Visit)
+    @Update suspend fun reschedule(value: Visit): Int
 }

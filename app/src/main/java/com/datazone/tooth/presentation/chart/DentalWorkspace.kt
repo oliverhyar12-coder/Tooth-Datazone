@@ -50,6 +50,24 @@ fun DentalWorkspace(vm: DentalViewModel, startNew: Boolean, back: () -> Unit) {
     val data = state.data
     Column(Modifier.fillMaxSize()) {
         ChartHeader(state, { changeScreen(back) }, vm::undo, { tool = Tool.SAVE })
+        val info = data?.patient?.info
+        val alerts = remember(info?.alerts, info?.allergies) {
+            buildList {
+                info?.let {
+                    if (it.alerts.isNotBlank()) add(it.alerts)
+                    if (it.allergies.isNotBlank()) add("Allergies · ${it.allergies}")
+                }
+            }.joinToString(" · ")
+        }
+        if (alerts.isNotBlank()) {
+            var show by remember { mutableStateOf(false) }
+            TextButton({ show = true }, Modifier.fillMaxWidth()) {
+                Glyph(R.drawable.ic_triangle_alert, 20.dp, colors.error)
+                Text("Review alerts · $alerts", Modifier.weight(1f).padding(start = 8.dp), color = colors.error,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (show) GlassDialog("Alerts and allergies", { show = false }) { Text(alerts) }
+        }
         if (state.error != null && tool == null) ErrorLine(checkNotNull(state.error))
         when {
             state.records == Load.Failed -> ReadError(vm::retry)

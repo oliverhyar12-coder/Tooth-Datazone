@@ -122,6 +122,25 @@ fun writeReport(statement: Statement, clinic: Clinic, output: OutputStream) {
     }
 }
 
+fun writeInvoice(row: LedgerRow, clinic: Clinic, output: OutputStream) {
+    val entry = row.entry
+    require(entry.kind == EntryKind.CHARGE && !entry.archived)
+    val currency = entry.currency
+    Paper(clinic, "Treatment invoice").use { page ->
+        page.line("${clinic.dentist}    /    ${clinic.phone}")
+        page.line(clinic.address)
+        page.line("Invoice #${entry.id}    /    Version ${entry.revision}    /    ${entry.date}", true)
+        page.line("Bill to    ${row.patient}    ${patientNumber(requireNotNull(entry.patientId))}")
+        page.line(entry.category, true)
+        entry.procedureId?.let { page.line("Chart procedure #$it") }
+        if (entry.description.isNotBlank()) page.line(entry.description)
+        page.line("Invoice amount    $currency    ${currency.format(entry.amount)}")
+        page.line("Payments through ${LocalDate.now()}    ${currency.format(row.paid)}")
+        page.line("${row.status}    /    Balance due    ${currency.format(row.remaining)}", true)
+        page.finish(output)
+    }
+}
+
 fun writeReceipt(row: LedgerRow, clinic: Clinic, output: OutputStream) {
     val entry = row.entry
     require(entry.kind == EntryKind.INCOME && !entry.archived)

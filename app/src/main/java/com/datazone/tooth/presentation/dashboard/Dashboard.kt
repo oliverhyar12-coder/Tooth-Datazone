@@ -100,6 +100,7 @@ fun Dashboard(
                         }
                     })
                 }
+                ClinicTrends(today)
                 GlassCard(padding = 14.dp) {
                     DashboardLink("Recently added") { all(false) }
                     if (data.recent.isEmpty()) EmptyState("Your register is empty", "Add your first patient to see their record here.")

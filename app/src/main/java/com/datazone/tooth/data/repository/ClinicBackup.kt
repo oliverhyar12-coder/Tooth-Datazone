@@ -10,16 +10,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // Fixed table names, schema order and bound values only. No executable SQL from the file.
-private val tables = listOf(
+private val originalTables = listOf(
     "clinic", "app_settings", "patients", "dental_exams", "exam_teeth", "dental_changes",
     "clinical_conditions", "finding_surfaces", "dental_notes", "receipts", "expense_categories",
     "finance_preferences", "entries", "entry_history", "appointments",
 )
 
-private const val MAGIC = 0x54445A34
+private val tables = originalTables + listOf("treatment_steps", "record_events", "clinical_files", "clinical_file_parts")
+private const val LEGACY = 0x54445A34
+private const val MAGIC = 0x54445A35
 private const val FRAME_LIMIT = 900_000
 
-private fun header(index: Long) = ByteBuffer.allocate(12).putInt(MAGIC).putLong(index).array()
+private fun header(index: Long, format: Int = MAGIC) = ByteBuffer.allocate(12).putInt(format).putLong(index).array()
 
 // Each row is authenticated separately, so image-heavy clinics never need a full in-memory copy.
 // Authenticated table boundaries and an authenticated end marker reject truncation or reordering.
@@ -58,14 +60,16 @@ class ClinicBackup(private val database: ToothDatabase) {
 
     suspend fun restore(passphrase: String, stream: InputStream) = withContext(Dispatchers.IO) {
         val input = DataInputStream(stream.buffered())
-        check(input.readInt() == MAGIC)
+        val format = input.readInt()
+        check(format == MAGIC || format == LEGACY)
+        val source = if (format == LEGACY) originalTables else tables
         val key = pinKey(passphrase, ByteArray(16).also { input.readFully(it) })
         var index = 0L
         fun read(): ByteArray {
             val size = input.readInt()
             check(size in 28..FRAME_LIMIT)
             val box = ByteArray(size).also { input.readFully(it) }
-            return decryptor(key, box).apply { updateAAD(header(index++)) }.open(box)
+            return decryptor(key, box).apply { updateAAD(header(index++, format)) }.open(box)
         }
         database.withTransaction {
             val db = database.openHelper.writableDatabase
@@ -74,12 +78,14 @@ class ClinicBackup(private val database: ToothDatabase) {
                     require(!it.moveToFirst()) { "Restore requires a new clinic with no records or custom categories." }
                 }
             }
-            for (table in tables) {
+            for (table in source) {
                 check(read().decodeToString() == table)
                 // Upgraded devices may have columns in a different physical order.
                 val names = read().decodeToString().split(",")
                 val schema = db.query("SELECT * FROM $table LIMIT 0").use { it.columnNames.toList() }
-                check(names.size == schema.size && names.toSet() == schema.toSet())
+                val expected = if (format == LEGACY && table == "patients")
+                    schema - setOf("alerts", "dentalHistory") else schema
+                check(names.size == expected.size && names.toSet() == expected.toSet())
                 val singleton = table in setOf("clinic", "app_settings", "finance_preferences")
                 val verb = if (singleton) "INSERT OR REPLACE" else "INSERT"
                 val columns = names.joinToString(",") { "`$it`" }
@@ -96,6 +102,23 @@ class ClinicBackup(private val database: ToothDatabase) {
                 if (table == "clinic" || table == "app_settings") check(count == 1)
             }
             check(read().decodeToString() == "complete" && input.read() == -1)
+            db.query("""SELECT f.id FROM clinical_files f LEFT JOIN clinical_file_parts p ON f.id=p.fileId
+                GROUP BY f.id HAVING f.size NOT BETWEEN 1 AND 8388608 OR COUNT(p.position)=0
+                OR MIN(p.position)!=0 OR MAX(p.position)+1!=COUNT(p.position) OR SUM(length(p.bytes))!=f.size""")
+                .use { check(!it.moveToFirst()) }
+            // The completion may be on a later exam, but never on another patient or FDI site.
+            db.query("""SELECT s.id FROM treatment_steps s
+                JOIN exam_teeth planned ON planned.id=s.toothId
+                JOIN dental_exams origin ON origin.id=planned.examId
+                LEFT JOIN clinical_conditions f ON f.changeId=s.performedId
+                LEFT JOIN dental_changes c ON c.id=f.changeId
+                LEFT JOIN exam_teeth performed ON performed.id=c.toothId
+                LEFT JOIN dental_exams visit ON visit.id=performed.examId
+                WHERE (s.stage='COMPLETED') != (s.performedId IS NOT NULL)
+                 OR (s.performedId IS NOT NULL AND
+                     (visit.patientId!=origin.patientId OR visit.examDate<origin.examDate
+                      OR planned.fdi!=performed.fdi OR f.recordType!='COMPLETED' OR f.code!=s.code))
+                LIMIT 1""").use { check(!it.moveToFirst()) }
             db.query("PRAGMA foreign_key_check").use { check(!it.moveToFirst()) }
         }
     }

@@ -30,12 +30,18 @@ enum class Operation(val title: String, val mime: String, val file: String? = nu
     BACKUP("Create encrypted backup", "application/octet-stream", "clinic.tdz"),
     RESTORE("Restore backup", "*/*"),
     IMAGE("Attach receipt", "image/*"),
+    SNAPSHOT("Save encrypted backup", "application/octet-stream", "snapshot.tdz"),
+    INVOICE("Save treatment invoice", "application/pdf", "invoice.pdf"),
+    ADD_FILE("Attach clinical file", "*/*"),
+    SAVE_PDF("Save attachment", "application/pdf", "document.pdf"),
+    SAVE_PNG("Save attachment", "image/png", "image.png"),
+    SAVE_IMAGE("Save attachment", "image/jpeg", "image.jpg"),
     RECEIPT("Save receipt", "application/pdf", "receipt.pdf"),
 }
 
 data class Transfer(
     val task: Operation, val currency: Tender? = null, val range: DateRange? = null,
-    val id: Long = 0, val revision: Int = 0,
+    val id: Long = 0, val revision: Int = 0, val patient: Long = 0,
 )
 
 class Documents {
@@ -65,6 +71,7 @@ fun DocumentHost(content: @Composable () -> Unit) {
             val file = job.task.file
             val intent = Intent(if (file == null) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT).apply {
                 type = job.task.mime
+                if (job.task == Operation.ADD_FILE) putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/jpeg", "image/png", "application/pdf"))
                 addCategory(Intent.CATEGORY_OPENABLE)
                 putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                 if (file != null) putExtra(Intent.EXTRA_TITLE, file)
@@ -79,6 +86,27 @@ fun DocumentHost(content: @Composable () -> Unit) {
         }
     }
     CompositionLocalProvider(LocalDocuments provides bridge, content = content)
+}
+
+private fun readBounded(input: java.io.InputStream): ByteArray {
+    val limit = com.datazone.tooth.data.repository.CareRepository.MAX_FILE_BYTES
+    val result = ByteArrayOutputStream()
+    val buffer = ByteArray(16384)
+    while (true) {
+        val count = input.read(buffer)
+        if (count == -1) break
+        require(result.size() + count <= limit)
+        result.write(buffer, 0, count)
+    }
+    return result.toByteArray()
+}
+
+private fun clinicalMime(bytes: ByteArray): String {
+    if (bytes.take(5).toByteArray().decodeToString() == "%PDF-") return "application/pdf"
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    check(options.outWidth in 1..32768 && options.outHeight in 1..32768)
+    return checkNotNull(options.outMimeType).also { check(it in setOf("image/jpeg", "image/png")) }
 }
 
 private fun receiptImage(resolver: ContentResolver, uri: Uri): ByteArray {
@@ -113,6 +141,7 @@ fun DocumentConfirmation(clinic: Clinic) {
     }
     val (job, uri) = documents.pending ?: return
     val backup = job.task == Operation.BACKUP || job.task == Operation.RESTORE
+    var label by remember(job) { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -122,6 +151,8 @@ fun DocumentConfirmation(clinic: Clinic) {
         busy, error, confirm = {
             if (backup && (pass.length !in 12..256 || (job.task == Operation.BACKUP && pass != confirm))) {
                 error = "Use a matching passphrase of 12 to 256 characters."
+            } else if (job.task == Operation.ADD_FILE && label.trim().length !in 1..100) {
+                error = "Enter a file label of 1–100 characters."
             } else if (!busy) {
                 busy = true
                 scope.launch {
@@ -130,11 +161,22 @@ fun DocumentConfirmation(clinic: Clinic) {
                             val files = context.contentResolver
                             val repo = vm.repo
                             when (job.task) {
+                                Operation.ADD_FILE -> {
+                                    val bytes = files.openInputStream(uri)!!.use { readBounded(it) }
+                                    repo.care.attach(job.patient, label, clinicalMime(bytes), bytes)
+                                }
                                 Operation.RESTORE -> files.openInputStream(uri)!!.use { repo.backup.restore(pass, it) }
                                 Operation.IMAGE -> repo.attach(job.id, job.revision, receiptImage(files, uri))
                                 else -> files.openOutputStream(uri, "wt")!!.use { out ->
                                     when (job.task) {
                                         Operation.BACKUP -> repo.backup.export(pass, out)
+                                        Operation.SNAPSHOT -> com.datazone.tooth.data.repository.BackupSchedule(context).copy(job.id, out)
+                                        Operation.INVOICE -> {
+                                            val row = checkNotNull(repo.row(job.id))
+                                            check(row.entry.revision == job.revision)
+                                            writeInvoice(row, clinic, out)
+                                        }
+                                        Operation.SAVE_IMAGE, Operation.SAVE_PNG, Operation.SAVE_PDF -> out.write(repo.care.read(job.patient, job.id))
                                         Operation.RECEIPT -> {
                                             val row = checkNotNull(repo.row(job.id))
                                             check(row.entry.revision == job.revision)
@@ -152,6 +194,7 @@ fun DocumentConfirmation(clinic: Clinic) {
                         documents.pending = null
                         vm.show(null)
                         vm.notice = when (job.task) {
+                            Operation.ADD_FILE -> "Clinical file attached"
                             Operation.IMAGE -> "Receipt attached"
                             Operation.RESTORE -> "Clinic restored"
                             else -> "File saved"
@@ -171,6 +214,16 @@ fun DocumentConfirmation(clinic: Clinic) {
             Operation.BACKUP -> Text("Keep the passphrase separately. You’ll need it to recover this clinic, including images and audit history.")
             Operation.RESTORE -> Text("Restore into a new, empty clinic. This replaces clinic details and preferences and keeps this installation’s unlock credentials.")
             Operation.IMAGE -> Text("Save the selected receipt with expense #${job.id} in encrypted storage?")
+            Operation.ADD_FILE -> {
+                Live(job.patient, read = { vm.patients.find(job.patient) }) { person ->
+                    if (person == null || person.archived) Text("Patient unavailable.")
+                    else Text("Attach to ${person.info.name} · ${patientNumber(person.id)}?")
+                }
+                GlassTextField("File label", label, { label = it })
+            }
+            Operation.SAVE_IMAGE, Operation.SAVE_PNG, Operation.SAVE_PDF -> Text("Save an unencrypted copy for ${patientNumber(job.patient)} outside the clinic, including any original metadata?")
+            Operation.SNAPSHOT -> Text("Save the encrypted snapshot from ${job.id.displayTimestamp()}? Keep its original passphrase separately.")
+            Operation.INVOICE -> Text("Save invoice #${job.id} with patient and payment information outside the encrypted clinic?")
             Operation.RECEIPT -> Text("Save payment #${job.id} as a PDF outside the encrypted clinic?")
             else -> Text("Save ${job.currency} records from ${job.range!!.start} to ${job.range.end}, including patient details, outside the encrypted clinic?")
         }

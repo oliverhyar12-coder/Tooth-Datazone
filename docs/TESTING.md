@@ -1,4 +1,4 @@
-# Milestone 3 verification
+# Milestone 4 verification
 
 All fixtures are fictional. Run emulator checks on a fresh disposable test AVD. Never install development APKs over a clinic’s only copy of its records.
 
@@ -7,7 +7,7 @@ All fixtures are fictional. Run emulator checks on a fresh disposable test AVD. 
 | Command | Coverage |
 | --- | --- |
 | `./gradlew :domain:test` | All 52 FDI positions, valid surfaces, mixed selection, draft validation, age boundaries, optional medical values, email, dates and field validation, new PIN policy, clock handling, escalating throttling and the idle deadline |
-| `./gradlew :app:testDebugUnitTest` | All three Room upgrade paths, chart isolation, optimistic concurrency, revision history, zoom geometry, tablet and phone chart interactions, duplicate and stale write handling, dashboard totals, DataStore, patient updates, sorting, search, archiving, PIN wrapping, tampering, restart, interrupted setup, idle lock, payment races, audit history, recurrence, appointments, encrypted backup, CSV, and Compose flows |
+| `./gradlew :app:testDebugUnitTest` | All four Room upgrade paths, chart isolation, optimistic concurrency, revision history, zoom geometry, tablet and phone chart interactions, duplicate and stale write handling, dashboard totals, DataStore, patient updates, sorting, search, archiving, PIN wrapping, tampering, restart, interrupted setup, idle lock, payment races, audit history, recurrence, appointments, encrypted backup, v4 backup compatibility, plan completion and rollback, file isolation, calendar navigation, CSV and Compose flows |
 | `./gradlew :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest :app:lint :app:lintRelease` | Packaging, Android test compilation, release verification and static checks |
 | `./gradlew :app:connectedDebugAndroidTest` | Real Android Keystore API, SQLCipher database creation and schema migration, encrypted header check, invalid and valid PIN, archive and restore, secure-window flag, background and resume lock |
 
@@ -15,9 +15,26 @@ The JVM Android suite uses Robolectric API 35 with a software device-key substit
 
 The Compose tests use a 390 × 840 dp phone, a 720 × 1080 dp portrait tablet, and 960 × 640, 1024 × 700 and 1280 × 800 dp landscape tablets. For local visual review only, set `TDZ_LAYOUT_REVIEW=1` and run `./gradlew :app:testDebugUnitTest --tests '*LayoutTest' --rerun-tasks`. The test host writes fictional, synthetic screen captures under the ignored `app/build/layout-review/` directory. This does not change app screenshot protection. Test reports are under each module’s `build/reports/`.
 
+## Milestone 4 coverage
+
+`ScheduleTest` covers calendar and alert boundaries. `CareTest` checks patient isolation, valid surfaces, cancellation, atomic completion, payment totals, stale transitions, appointment conflicts, filtering, audit, backup rotation, corrupted input, foreign procedure links, and restoration of both portable formats. `VersionFourWriter` generates a synthetic encrypted archive in memory using the version 4 export. `LayoutTest` drives a primary-tooth plan through completion, follows the timeline, checks filters and week/month navigation and reads clinical dashboard values.
+
+Run the following only on a disposable emulator with the already-populated **0.4.0** fictional fixture described below. Keep airplane mode on and use its existing signing identity. This verifies existing data without repeating the fixture writes. The reminder option requires enabled Android notifications and a disabled in-app reminder setting. It posts and clears a generic notification, verifying its text and lock-screen visibility.
+
+```sh
+adb install -r -t app/build/outputs/apk/debug/app-debug.apk
+adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+runner=com.datazone.tooth.debug.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am instrument -w -e class com.datazone.tooth.InstalledUpgradeTest -e fictionalV3 verify -e checkReminders yes "$runner"
+adb shell am instrument -w -e class com.datazone.tooth.EncryptedUpgradeTest "$runner"
+adb shell am instrument -w -e class com.datazone.tooth.RecoveryTest "$runner"
+```
+
+The recovery test uses two temporary, independently keyed SQLCipher databases. Compare the original chart procedure, invoice link and balance, expense image, visit, ongoing treatment, file bytes and audit count. A test of the reminder delivery function cannot guarantee timing through sleep, reboot or vendor power management. Verify on current devices with notification access granted, denied and revoked.
+
 ## In-place upgrade in airplane mode
 
-`EncryptedUpgradeTest` exercises all three exported source schemas in temporary, independently keyed databases and removes only its own files. For a process restart test, `InstalledUpgradeTest` is opt-in. Run it **only** on a disposable AVD containing the fictional clinic left by the Milestone 1 `DeviceSecurityTest`. It attempts the fixture PIN, verifies the expected clinic and original patient before writing, then leaves a second synthetic patient on the AVD. All other installations should skip this test. Use the same debug signing identity for both versions. Set airplane mode and disable Wi-Fi before running the following from the repository root.
+`EncryptedUpgradeTest` exercises all four earlier exported source schemas in temporary, independently keyed databases and removes only its own files. For a process restart test, `InstalledUpgradeTest` is opt-in. Run it **only** on a disposable AVD containing the fictional clinic left by the Milestone 1 `DeviceSecurityTest`. It attempts the fixture PIN, verifies the expected clinic and original patient before writing, then leaves a second synthetic patient on the AVD. All other installations should skip this test. Use the same debug signing identity for both versions. Set airplane mode and disable Wi-Fi before running the following from the repository root.
 
 ```sh
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest

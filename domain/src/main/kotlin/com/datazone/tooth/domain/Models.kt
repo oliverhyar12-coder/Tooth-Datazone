@@ -52,6 +52,8 @@ data class PatientInfo(
     val medications: String = "",
     val surgeries: String = "",
     val medicalHistory: String = "",
+    val dentalHistory: String = "",
+    val alerts: String = "",
 ) {
     fun normalized() = copy(
         name = name.trim(), birthDate = birthDate.trim(), phone = phone.trim(),
@@ -59,6 +61,7 @@ data class PatientInfo(
         notes = notes.trim(), email = email.trim(), allergies = allergies.trim(),
         chronicDiseases = chronicDiseases.trim(), medications = medications.trim(),
         surgeries = surgeries.trim(), medicalHistory = medicalHistory.trim(),
+        dentalHistory = dentalHistory.trim(), alerts = alerts.trim(),
     )
 
     fun ageOn(date: LocalDate): Int? = runCatching {
@@ -102,11 +105,23 @@ enum class SortOrder(val label: String) {
     NEWEST("Newest first"), NAME("Name A–Z"), OLDEST("Oldest first"), UPDATED("Last updated")
 }
 
+data class RegisterFilters(
+    val gender: Gender? = null,
+    val alerts: Boolean = false,
+    val allergy: Boolean = false,
+    val openPlans: Boolean = false,
+    val children: Boolean = false,
+    val thisMonth: Boolean = false,
+) {
+    val count get() = listOf(gender != null, alerts, allergy, openPlans, children, thisMonth).count { it }
+}
+
 data class PatientQuery(
     val text: String = "",
     val archived: Boolean = false,
     val order: SortOrder = SortOrder.NEWEST,
     val limit: Int = 50,
+    val filters: RegisterFilters = RegisterFilters(),
 )
 
 private val spaces = Regex("\\s+")
