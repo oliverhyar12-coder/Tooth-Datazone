@@ -79,7 +79,7 @@ private fun Register(
 ) {
     val filter by vm.query.collectAsStateWithLifecycle()
     val state = rememberLazyListState()
-    LaunchedEffect(filter.text, filter.order, filter.archived, filter.filters) { state.scrollToItem(0) }
+    LaunchedEffect(filter) { state.scrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 20.dp)) {
         item {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -117,12 +117,19 @@ private fun Register(
             HorizontalDivider()
         }
         when (result) {
-            Load.Reading -> item { Loading() }
+            Load.Reading -> item { LoadingSkeleton() }
             Load.Failed -> item { ReadError(vm::retry) }
             is Load.Ready -> {
                 val rows = result.value
+                if (filter.after != null) item {
+                    TextButton({ vm.previousPage(filter) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Glyph(R.drawable.ic_chevron_left)
+                        Text("Previous patients")
+                    }
+                }
                 if (rows.isEmpty()) item {
                     when {
+                        filter.after != null -> EmptyState("End of results", "Return to the previous page or change your search.")
                         filter.filters.count > 0 -> EmptyState(
                             "No matching patients", "Change or clear the current filters.", R.drawable.ic_search,
                             "Clear filters", { vm.filter(filter.copy(filters = com.datazone.tooth.domain.RegisterFilters())) },
@@ -140,7 +147,10 @@ private fun Register(
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 }
                 if (rows.size > filter.limit) item {
-                    TextButton(vm::more, Modifier.fillMaxWidth()) { Text("Show more patients") }
+                    TextButton({ vm.nextPage(filter, rows[filter.limit - 1]) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text("Next patients")
+                        Glyph(R.drawable.ic_chevron_right)
+                    }
                 }
             }
         }

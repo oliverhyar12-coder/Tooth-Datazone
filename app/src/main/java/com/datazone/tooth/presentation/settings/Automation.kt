@@ -151,9 +151,31 @@ internal fun ClinicAutomation() {
             options.backupFailed = false
         }) {
             Options(days, listOf(1, 7), { if (it == 1) "Daily" else "Weekly" }, { days = it })
-            Text("Use 12–256 characters. Keep a separate copy of the passphrase. Android Keystore protects the saved passphrase on this device. Previous snapshots keep their original passphrase.")
+            Text("Use 16–256 characters, at least 8 different characters and no outer spaces. Keep a separate copy of the passphrase. Android Keystore protects the saved passphrase on this device. Previous snapshots keep their original passphrase.")
             GlassTextField("Backup passphrase", pass, { pass = it }, keyboard = KeyboardType.Password)
             GlassTextField("Repeat passphrase", repeat, { repeat = it }, keyboard = KeyboardType.Password)
+        }
+    }
+}
+
+@Composable
+internal fun BackupHistory() {
+    val backup = LocalFinance.current.repo.backup
+    GlassCard {
+        Text("Backup history", style = type.titleLarge)
+        Text("This device only. Matching fingerprints identify the same encrypted file. Verify saved copies and test a restore separately.",
+            color = colors.onSurfaceVariant, style = type.bodyMedium)
+        var limit by remember { mutableIntStateOf(5) }
+        Live(limit, read = { backup.history(limit + 1) }) { entries ->
+            if (entries.isEmpty()) Text("No backup activity yet. Create an encrypted backup to get started.")
+            entries.take(limit).forEach { row ->
+                HorizontalDivider()
+                val title = BackupAction.entries.firstOrNull { it.name == row.operation }?.label ?: "Backup"
+                Text(title, style = type.titleMedium)
+                Text(row.recordedAt.displayTimestamp(), style = type.bodyMedium)
+                Text("SHA-256 · " + row.digest.take(16) + "…", style = type.labelLarge, color = colors.primary)
+            }
+            if (entries.size > limit) TextButton({ limit += 5 }) { Text("Earlier backups") }
         }
     }
 }

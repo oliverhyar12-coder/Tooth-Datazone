@@ -23,7 +23,7 @@ See the [chart guide](ODONTOGRAM.md) for anatomy and assumptions. A dentist must
 
 From **Clinical notes**, attach a local JPEG, PNG or PDF up to 8 MiB. Return from Android’s picker, unlock as required, verify the patient and label the file. The original bytes including any metadata remain in SQLCipher. Images are checked for decodable dimensions. PDF identification checks the signature only. Import files from trusted sources.
 
-Image previews are sampled and can differ in orientation. They are for identification only. Use **Save copy** to access the original, including for PDFs. This creates a readable external file. Control access and retention at the destination. Archive and restore retain the encrypted original. The app does not interpret radiographs or DICOM.
+Image previews are sampled and can differ in orientation. They are for identification only. Use **Save copy** to access the original, including for PDFs. Version 0.5.0 created a readable external file. From 0.6.0, unlock again and set a separate passphrase to save the original in an AES ZIP. Control access and retention at the destination. Archive and restore retain the encrypted original. The app does not interpret radiographs or DICOM.
 
 ## Calendar and accounts
 

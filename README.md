@@ -2,11 +2,18 @@
 
 **Native, offline dental clinic management for Android · Developed by Data Zone**
 
-Version 0.5.0 (Milestone 4) supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, tracking SDK, or runtime network dependency.
+Version 0.6.0 (Milestone 5) supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, tracking SDK, or runtime network dependency.
 
 > **Evaluation only. Use fictional records.** Make a passphrase-protected backup in **Settings** and rehearse recovery on a separate empty installation. A lost device, Keystore key or only unlock method can strand records created since the last usable backup. Uninstalling the app or clearing its storage can destroy them. See [Security and privacy](docs/SECURITY.md) before evaluation.
 
-## Milestone 4
+## Milestone 5
+
+- Search and page through the encrypted register in groups of 50. Full IDs such as `TD-000123` use a direct lookup. Previous and next controls work with all four sort orders and filters.
+- Protect exported PDFs, CSVs and clinical files with a separate AES-256 ZIP passphrase. Unlock again before approving a file transfer or print. Printing hands a readable document to Android.
+- Verify a backup in Settings before relying on it. Review local timestamps and file fingerprints in **Backup history**. A successful integrity check still needs a restore drill.
+- Updated credential checks, input validation, archive conflict handling and release verification are described in the [Milestone 5 report](MILESTONE_5_REPORT.md) and [change log](CHANGELOG.md).
+
+## Clinical workflows
 
 Read the [clinical workflow and recovery guide](docs/MILESTONE4.md) for a complete walkthrough.
 
@@ -46,9 +53,11 @@ See [Odontogram guide](docs/ODONTOGRAM.md) for the clinical assumptions, legend,
 
 See the [finance and scheduling guide](docs/FINANCE.md) for workflows, architecture and accounting assumptions.
 
-## Updating a test device
+## Installation and updates
 
-Keep the same package and signing certificate. The system installer must offer an update for an installed build. If signatures differ, keep the existing installation intact. Version 0.3.0 has no export facility, so it needs a matching signed upgrade first. Version 0.5.0 can restore backups from 0.4.0 or 0.5.0 into a separate fresh clinic. Do a test restore and compare records before retiring any installation.
+Follow the [release guide](docs/RELEASE.md) for versioning, artifact verification, signing and recovery.
+
+Keep the same package and signing certificate. The system installer must offer an update for an installed build. If signatures differ, keep the existing installation intact. Version 0.3.0 has no export facility, so it needs a matching signed upgrade first. Version 0.6.0 can restore TDZ4 and TDZ5 backups from 0.4.0 through 0.6.0 into a separate fresh clinic. Do a test restore and compare records before retiring any installation.
 
 ## Build
 
@@ -57,12 +66,13 @@ Use JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Set `ANDROID_HOME` o
 ```sh
 ./gradlew :app:assembleDebug
 ./gradlew :domain:test :app:testDebugUnitTest :app:lint
-./gradlew :app:assembleRelease
+./gradlew :app:assembleDebugAndroidTest :app:assembleRelease :app:lintRelease :app:releaseInventory
+scripts/verify-release.sh
 ```
 
-The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Run `./gradlew :app:installDebug` with a connected test device. Debug builds use `com.datazone.tooth.debug`. Release builds use `com.datazone.tooth` and remain unsigned. No signing material belongs in the repository. Independently generated debug keys can prevent installing one debug build over another. Do not uninstall a clinic to work around this.
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Run `./gradlew :app:installDebug` with a connected test device. Debug builds use `com.datazone.tooth.debug`. Release builds use `com.datazone.tooth` and are unsigned until the separate offline signing step. No signing material belongs in the repository. Independently generated debug keys can prevent installing one debug build over another. Do not uninstall a clinic to work around this.
 
-[Android CI](.github/workflows/android.yml) runs on pushes, pull requests and manual dispatch. A successful run publishes **tooth-data-zone-debug** for 14 days under **Actions → Android CI → run → Artifacts**. Extract the ZIP to obtain the APK. The automated job compiles device tests and runs local JVM tests. Device execution is separate.
+[Android CI](.github/workflows/android.yml) runs on pushes, pull requests and manual dispatch. A successful run publishes **tooth-data-zone-debug** for 14 days under **Actions → Android CI → run → Artifacts**. Extract the ZIP to obtain the APK. The automated job compiles device tests and runs local JVM tests. The verification-records artifact includes the resolved Maven inventory and test and lint reports. Device execution is separate.
 
 ## Project map
 
@@ -86,8 +96,8 @@ The only value stored in Preferences DataStore is the sort option. Search terms,
 
 ## Schema changes
 
-Room version 5 adds medical alerts, dental history, treatment steps, patient events and chunked clinical files. It preserves the ledger, invoice links, receipt images, patient charts and appointments added in earlier releases. The additive upgrade retains earlier patient and examination tables and the existing database key. See [Room migrations](docs/MIGRATIONS.md) for the column defaults, indexes, integrity guarantees, and encrypted upgrade test. Keep all exported schemas in Git. Never uninstall to resolve an upgrade or signing error.
+Room version 6 adds a device-local backup history table and a digest index. Portable backups retain the TDZ5 format. Version 5 added medical alerts, dental history, treatment steps, patient events and chunked clinical files. It preserves the ledger, invoice links, receipt images, patient charts and appointments added in earlier releases. The additive upgrade retains earlier patient and examination tables and the existing database key. See [Room migrations](docs/MIGRATIONS.md) for the column defaults, indexes, integrity guarantees, and encrypted upgrade test. Keep all exported schemas in Git. Never uninstall to resolve an upgrade or signing error.
 
 ## Verification
 
-See [Testing](docs/TESTING.md) for test commands and precautions, and [Performance](docs/PERFORMANCE.md) for measured costs and remaining hardware work. UI assets include bundled [Manrope](app/src/main/assets/licenses/Manrope.txt) and selected [Lucide](app/src/main/assets/licenses/Lucide.txt) vectors. The local database uses [SQLCipher for Android](https://github.com/sqlcipher/sqlcipher-android).
+See [Testing](docs/TESTING.md) for test commands and precautions, and [Performance](docs/PERFORMANCE.md) for measured costs and remaining hardware work. UI assets include bundled [Manrope](app/src/main/assets/licenses/Manrope.txt) and selected [Lucide](app/src/main/assets/licenses/Lucide.txt) vectors. Protected documents use [Zip4j](app/src/main/assets/licenses/Zip4j.txt). The local database uses [SQLCipher for Android](https://github.com/sqlcipher/sqlcipher-android).

@@ -3,6 +3,7 @@ package com.datazone.tooth.data.repository
 import androidx.room.withTransaction
 import com.datazone.tooth.data.database.*
 import com.datazone.tooth.domain.chart.*
+import com.datazone.tooth.domain.safeText
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
@@ -36,6 +37,7 @@ class LocalDentalRepository(private val database: ToothDatabase) : DentalReposit
         database.withTransaction {
             val patient = activePatient(patientId)
             examDateError(date, LocalDate.parse(patient.birthDate))?.let { throw InvalidChart(it) }
+            if (!note.safeText(true)) throw InvalidChart("Remove control characters from the exam note.")
             if (note.length > 4000) throw InvalidChart("Use up to 4,000 characters for the examination note.")
             val id = dao.create(ExamEntity(
                 patientId = patientId, examDate = date.toString(), dentition = dentition,

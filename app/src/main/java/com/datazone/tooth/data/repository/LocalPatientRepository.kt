@@ -2,6 +2,7 @@ package com.datazone.tooth.data.repository
 
 import androidx.room.withTransaction
 import com.datazone.tooth.data.database.PatientEntity
+import com.datazone.tooth.data.database.registerPage
 import com.datazone.tooth.data.database.RecordEvent
 import com.datazone.tooth.data.database.ToothDatabase
 import com.datazone.tooth.domain.*
@@ -19,22 +20,7 @@ class LocalPatientRepository(private val database: ToothDatabase) : PatientRepos
 
     override fun recent() = dao.recent()
 
-    override fun patients(query: PatientQuery) = with(query) {
-        require(limit > 0)
-        val term = text.nameKey()
-        val phone = if (term.all { it in "+0123456789(). -" }) term.digits() else ""
-        val today = LocalDate.now()
-        val list = when (order) {
-            SortOrder.NEWEST -> dao::newest
-            SortOrder.OLDEST -> dao::oldest
-            SortOrder.NAME -> dao::alphabetical
-            SortOrder.UPDATED -> dao::updated
-        }
-        list(archived, term, phone, limit, filters.gender?.name.orEmpty(), filters.alerts, filters.allergy,
-            if (filters.children) today.minusYears(18).toString() else "",
-            if (filters.thisMonth) today.withDayOfMonth(1).toString() else "",
-            if (filters.thisMonth) today.toString() else "9999-12-31", filters.openPlans)
-    }
+    override fun patients(query: PatientQuery) = dao.register(registerPage(query, LocalDate.now()))
 
     override fun find(id: Long) = dao.find(id).map { it?.toPatient() }
 
@@ -91,9 +77,9 @@ class LocalPatientRepository(private val database: ToothDatabase) : PatientRepos
         if (matches.any { it.patient.id !in reviewed }) throw PotentialDuplicates(matches)
     }
 
-    override suspend fun setArchived(id: Long, archived: Boolean) {
+    override suspend fun setArchived(id: Long, archived: Boolean, expectedModifiedAt: Long?) {
         database.withTransaction {
-            if (dao.setArchived(id, archived, System.currentTimeMillis()) != 1) throw StalePatient()
+            if (dao.setArchived(id, archived, System.currentTimeMillis(), expectedModifiedAt) != 1) throw StalePatient()
             database.care().audit(RecordEvent(patientId = id, action = if (archived) "Archived" else "Restored", detail = ""))
         }
     }

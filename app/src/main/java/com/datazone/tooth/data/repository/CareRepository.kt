@@ -50,7 +50,7 @@ class CareRepository(private val db: ToothDatabase) {
             requireNotNull(site) { "This tooth is not in this examination." }
             require(code.canRecordProcedure && (faces.isEmpty() || code.supportsFaces) &&
                 tooth.faces.containsAll(faces)) { "Check the treatment and tooth surfaces." }
-            require(notes.length <= 4000) { "Use up to 4,000 characters." }
+            require(notes.safeText(true) && notes.length <= 4000) { "Use up to 4,000 characters." }
             dao.step(TreatmentStep(toothId = site.id, code = code, faces = faces.sorted().joinToString(","),
                 stage = Stage.PLANNED, notes = notes.trim(), recordedAt = System.currentTimeMillis()))
         }
@@ -62,7 +62,7 @@ class CareRepository(private val db: ToothDatabase) {
             val item = requireNotNull(dao.current(patient, step)) { "Treatment changed. Review the latest status." }
             val before = item.step
             require(before.stage.accepts(next)) { "This status change is unavailable." }
-            require(note.length <= 4000 && (next != Stage.CANCELLED || note.isNotBlank())) {
+            require(note.safeText(true) && note.length <= 4000 && (next != Stage.CANCELLED || note.isNotBlank())) {
                 "Enter a cancellation reason. Notes allow up to 4,000 characters."
             }
             val notes = note.trim().ifBlank { before.notes }
@@ -87,7 +87,7 @@ class CareRepository(private val db: ToothDatabase) {
     suspend fun attach(patient: Long, label: String, mime: String, content: ByteArray) = db.withTransaction {
         active(patient)
         val name = label.trim()
-        require(name.length in 1..100 && content.size in 1..MAX_FILE_BYTES)
+        require(label.safeText() && name.length in 1..100 && content.size in 1..MAX_FILE_BYTES)
         require(when (mime) {
             "application/pdf" -> content.take(5).toByteArray().decodeToString() == "%PDF-"
             "image/png" -> content.take(8).toByteArray().contentEquals(

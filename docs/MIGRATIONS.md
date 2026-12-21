@@ -63,9 +63,15 @@ Room generates an additive migration from the checked-in version 4 and 5 schemas
 
 The portable writer now emits **TDZ5**, with the four new tables after the original fifteen. The reader accepts both TDZ4 and TDZ5. It checks the authenticated format, row sequence, allowed table order and column sets, required singleton rows, chunk continuity and lengths, plan completion links to the same patient, FDI site and procedure in a compatible exam, completion marker, end of stream and foreign keys. Legacy patient columns receive their new defaults. Unknown formats fail closed. Recovery never copies device credentials or executes SQL supplied by the file. Rehearse restoration on an empty installation before relying on a file.
 
+## Version 5 → 6
+
+Room generates an additive migration from the checked-in version 5 and 6 schemas. It adds `backup_events` with a numeric auto-generated primary key, operation, SHA-256 digest, and epoch-millisecond timestamp plus `index_backup_events_digest`. No patient rows, identifiers, credential envelopes or existing indexes are rewritten. Existing installations begin with empty backup history. The first entry appears after a successful backup, verified read, copy or restore.
+
+The reader and writer retain the TDZ4/TDZ5 rules above. The device-local history table stays outside the portable format and the empty-clinic guard. A successful restore logs the file digest in the same transaction. Restoration checks invoice and payment kind, currency, owner, archive status and sums, SQLite quick check and foreign keys before commit. The separate integrity check parses the file without applying rows.
+
 ## Testing and failure handling
 
-The shared `verifyUpgrade` fixture constructs a version 1, 2, 3 or 4 database from the corresponding exported JSON. It seeds active and archived patients, clinic and preferences, opens version 5, checks the old data and ID sequence, writes patient, chart and billing fields and checks persistence after closing and reopening. It runs with framework SQLite in Robolectric and with SQLCipher in `EncryptedUpgradeTest`. [Testing](TESTING.md) also covers updating disposable installations of versions 1 through 4 without clearing them.
+The shared `verifyUpgrade` fixture constructs a version 1, 2, 3, 4 or 5 database from the corresponding exported JSON. It seeds active and archived patients, clinic and preferences, opens version 6, checks the old data and ID sequence, writes patient, chart and billing fields and checks persistence after closing and reopening. It runs with framework SQLite in Robolectric and with SQLCipher in `EncryptedUpgradeTest`. [Testing](TESTING.md) also covers updating disposable installations of versions 1 through 5 without clearing them.
 
 On a failed upgrade, preserve the device, database, vault and signing identity. Investigate the error on a disposable reproduction. Do not clear app storage, remove a key, reinstall an older build or construct a replacement clinic. A previously verified version 4 or 5 backup can be restored on a separate empty installation. It cannot recover later changes.
 

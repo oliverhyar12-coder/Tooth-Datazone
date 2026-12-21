@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.datazone.tooth.data.database.*
 import com.datazone.tooth.data.database.Entry
 import com.datazone.tooth.domain.finance.*
+import com.datazone.tooth.domain.safeText
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.Locale
@@ -62,7 +63,7 @@ class FinanceRepository(private val db: ToothDatabase) {
 
     suspend fun category(value: String) {
         val name = value.trim()
-        require(name.length in 1..60 && expenses.none { it.equals(name, true) }) { "Choose a new category of up to 60 characters." }
+        require(value.safeText() && name.length in 1..60 && expenses.none { it.equals(name, true) }) { "Choose a new category of up to 60 characters." }
         try {
             dao.addCategory(ExpenseCategory(name.lowercase(Locale.ROOT), name))
         } catch (_: android.database.sqlite.SQLiteConstraintException) {
@@ -76,6 +77,9 @@ class FinanceRepository(private val db: ToothDatabase) {
 
     // A charge establishes a receivable. Only the separate linked payment enters income.
     suspend fun save(item: Entry, initialPayment: Long = 0): Long = db.withTransaction {
+        require(item.description.safeText(true) && item.supplier.safeText() && item.category.safeText()) {
+            "Remove control characters from the entry."
+        }
         require(item.amount in 1..999999999999999L && item.description.length <= 500 && item.supplier.length <= 120) {
             "Check the amount, description (500 characters) and supplier (120 characters)."
         }
@@ -188,7 +192,7 @@ class FinanceRepository(private val db: ToothDatabase) {
     suspend fun book(visit: Visit) = db.withTransaction {
         val date = LocalDate.parse(visit.date)
         require(date.year in 1..9999 && visit.start in 0..1439 && visit.duration in 5..720 &&
-            visit.start + visit.duration <= 1440 && visit.reason.length in 1..240 && visit.reason.isNotBlank()) {
+            visit.start + visit.duration <= 1440 && visit.reason.length in 1..240 && visit.reason.isNotBlank() && visit.reason.safeText(true)) {
             "Check the time, duration and reason (up to 240 characters)."
         }
         if (visit.status != VisitStatus.CANCELLED) active(visit.patientId)

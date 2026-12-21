@@ -190,7 +190,7 @@ fun FinanceSheets(vm: FinanceViewModel, clinic: Clinic) {
                 else EntryEditor(sheet, currency)
             }
             is Sheet.Book -> BookingEditor(sheet)
-            is Sheet.Review -> Review(sheet.row, clinic)
+            is Sheet.Review -> Review(sheet.row)
             is Sheet.Receipt -> GlassDialog("Expense receipt", close) {
                 Live(sheet.imageId, read = {
                     flow {
@@ -235,7 +235,7 @@ fun FinanceSheets(vm: FinanceViewModel, clinic: Clinic) {
 }
 
 @Composable
-private fun Review(row: LedgerRow, clinic: Clinic) {
+private fun Review(row: LedgerRow) {
     val vm = LocalFinance.current
     val documents = LocalDocuments.current
     val item = row.entry
@@ -269,7 +269,7 @@ private fun Review(row: LedgerRow, clinic: Clinic) {
                 }
             }
             EntryKind.INCOME -> FlowRow {
-                PrintPayment(row, clinic)
+                PrintPayment(row)
                 TextButton({ documents.launch(Transfer(Operation.RECEIPT, id = item.id, revision = item.revision)) }) {
                     Text("Save receipt")
                 }

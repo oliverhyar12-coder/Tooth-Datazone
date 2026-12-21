@@ -96,9 +96,11 @@ class CredentialVault @Inject constructor(
         val encrypted = read().pendingClinic
         if (encrypted.isEmpty()) return null
         val profile = decryptor(SecretKeySpec(secret, "AES"), encrypted).open(encrypted)
-        return DataInputStream(ByteArrayInputStream(profile)).use {
-            Clinic(it.readUTF(), it.readUTF(), it.readUTF(), it.readUTF())
-        }.also { profile.fill(0) }
+        return try {
+            DataInputStream(ByteArrayInputStream(profile)).use {
+                Clinic(it.readUTF(), it.readUTF(), it.readUTF(), it.readUTF())
+            }
+        } finally { profile.fill(0) }
     }
 
     @Synchronized
@@ -201,7 +203,7 @@ class CredentialVault @Inject constructor(
                 writeInt(boot)
             }
         }
-        val encrypted = encryptor(keys.vault(create)).seal(bytes)
+        val encrypted = try { encryptor(keys.vault(create)).seal(bytes) } finally { bytes.fill(0) }
         val stream = file.startWrite()
         try {
             stream.write(encrypted)
@@ -214,15 +216,30 @@ class CredentialVault @Inject constructor(
     }
 
     private fun read(): Record {
-        val box = file.readFully()
+        val box = file.openRead().use { input ->
+            val length = input.channel.size()
+            check(length in 28..16384)
+            ByteArray(length.toInt()).also { DataInputStream(input).readFully(it) }
+        }
         val bytes = decryptor(keys.vault(false), box).open(box)
-        return DataInputStream(ByteArrayInputStream(bytes)).use { input ->
-            check(input.readInt() == 1)
-            fun part() = ByteArray(input.readInt()).also { input.readFully(it) }
-            Record(
-                part(), part(), part(), part(),
-                Attempts(input.readInt(), input.readLong(), input.readLong(), input.readInt()),
-            )
+        try {
+            return DataInputStream(ByteArrayInputStream(bytes)).use { input ->
+                check(input.readInt() == 1)
+                fun part(): ByteArray {
+                    val length = input.readInt()
+                    check(length in 0..input.available())
+                    return ByteArray(length).also { input.readFully(it) }
+                }
+                val record = Record(part(), part(), part(), part(),
+                    Attempts(input.readInt(), input.readLong(), input.readLong(), input.readInt()))
+                check(input.available() == 0 && record.salt.size == 16)
+                check(record.attempts.failures in 0..10)
+                check(record.wrapped.size == 60 || record.wrapped.isEmpty() && record.biometric.size == 60)
+                check(record.biometric.isEmpty() || record.biometric.size == 60)
+                record
+            }
+        } finally {
+            bytes.fill(0)
         }
     }
 }

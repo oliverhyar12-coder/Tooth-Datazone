@@ -135,6 +135,11 @@ fun Settings(
             val files = LocalDocuments.current
             GlassButton("Create encrypted backup", { files.launch(Transfer(Operation.BACKUP)) },
                 icon = R.drawable.ic_download)
+            TextButton({ files.launch(Transfer(Operation.VERIFY)) }, Modifier.heightIn(min = 48.dp)) {
+                Glyph(R.drawable.ic_shield_alert)
+                Spacer(Modifier.width(8.dp))
+                Text("Verify backup")
+            }
             TextButton({ files.launch(Transfer(Operation.RESTORE)) }) {
                 Glyph(R.drawable.ic_upload)
                 Spacer(Modifier.width(8.dp))
@@ -142,6 +147,7 @@ fun Settings(
             }
         }
         ClinicAutomation()
+        BackupHistory()
         Panel {
             Text("About Tooth Data Zone", style = type.titleLarge)
             Text("Developed by Data Zone   ·   Version ${BuildConfig.VERSION_NAME}", style = type.bodyMedium)

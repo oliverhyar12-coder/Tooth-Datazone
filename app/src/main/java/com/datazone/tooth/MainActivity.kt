@@ -2,6 +2,7 @@ package com.datazone.tooth
 
 import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -65,7 +66,7 @@ class MainActivity : FragmentActivity() {
                 LocalSaveableStateRegistry provides null,
                 LocalTextInteraction provides session::touch,
             ) {
-                DocumentHost { ToothApp(session, available, { session.requestBiometric(::showPrompt) }, savedInstanceState == null) { session.requestSetup(it, ::showPrompt) } }
+                DocumentHost(session::lock) { ToothApp(session, available, { session.requestBiometric(::showPrompt) }, savedInstanceState == null) { session.requestSetup(it, ::showPrompt) } }
             }
         }
     }
@@ -82,6 +83,14 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         available = BiometricManager.from(this).canAuthenticate(BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    // Ignore obscured gestures before they can authorize a sensitive action.
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val mask = MotionEvent.FLAG_WINDOW_IS_OBSCURED or
+            if (Build.VERSION.SDK_INT >= 29) MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED else 0
+        if (event.flags and mask != 0) return false
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onUserInteraction() {
@@ -105,7 +114,7 @@ fun ToothApp(session: SessionViewModel, available: Boolean, biometric: () -> Uni
     val message by session.message.collectAsStateWithLifecycle()
     var splash by remember { mutableStateOf(animate) }
     LaunchedEffect(Unit) {
-        if (splash && android.animation.ValueAnimator.areAnimatorsEnabled()) delay(490)
+        if (splash && android.animation.ValueAnimator.areAnimatorsEnabled()) delay(220)
         splash = false
     }
     val open = gate as? Gate.Open

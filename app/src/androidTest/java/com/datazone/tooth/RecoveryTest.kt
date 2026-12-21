@@ -3,6 +3,9 @@ package com.datazone.tooth
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.datazone.tooth.core.security.ProtectedDocument
+import com.datazone.tooth.presentation.finance.writeInvoice
+import net.lingala.zip4j.io.inputstream.ZipInputStream
 import com.datazone.tooth.data.database.Entry
 import com.datazone.tooth.data.database.ToothDatabase
 import com.datazone.tooth.data.database.Visit
@@ -69,6 +72,14 @@ class RecoveryTest {
             assertEquals(1, LocalDentalRepository(db).exams(1).first().single().count)
             assertEquals(16, repo.procedures(1).single().fdi)
             assertEquals(800L, repo.debts(Tender.USD).first().single().due)
+            val invoice = repo.invoices(1, Tender.USD).first().single()
+            val clinic = LocalClinicRepository(db).observeClinic().first()!!
+            val output = ByteArrayOutputStream()
+            ProtectedDocument.write(output, "invoice.pdf", phrase) { writeInvoice(invoice, clinic, it) }
+            ZipInputStream(output.toByteArray().inputStream(), phrase.toCharArray()).use { zip ->
+                assertTrue(zip.nextEntry.isEncrypted)
+                assertEquals("%PDF-", zip.readBytes().take(5).toByteArray().decodeToString())
+            }
             assertEquals(350L, repo.statement(Tender.USD, Period.DAY.range(day)).report.totals.net)
             assertEquals("Fictional Example", repo.schedule(day).first().single().name)
             assertEquals(2, repo.history(3).first().size)

@@ -40,6 +40,7 @@ class PatientsViewModel(
     val duplicates = _duplicates.asStateFlow()
     private val _notice = MutableStateFlow<String?>(null)
     val notice = _notice.asStateFlow()
+    private val history = mutableListOf<PatientCursor?>()
     private var sortChanged = false
 
     init {
@@ -72,8 +73,14 @@ class PatientsViewModel(
         observe { patients.stats(month).combine(patients.recent(), ::Overview) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000), Load.Reading)
 
-    val results = query.flatMapLatest { filter ->
-        observe { patients.patients(filter.copy(limit = filter.limit + 1)) }
+    val results = query.combine(today) { criteria, _ -> criteria }.flatMapLatest { filter ->
+        observe {
+            flow {
+                // Cancel obsolete searches before touching the encrypted database.
+                if (filter.text.isNotBlank() && filter.after == null) delay(140)
+                emitAll(patients.patients(filter.copy(limit = filter.limit + 1)).distinctUntilChanged())
+            }
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000), Load.Reading)
 
     fun examinations(id: Long) = observe { dental.exams(id) }
@@ -95,7 +102,8 @@ class PatientsViewModel(
                 }
             }
         }
-        _query.value = value.copy(limit = 50)
+        history.clear()
+        _query.value = value.copy(limit = 50, after = null)
         select(null)
     }
 
@@ -109,7 +117,18 @@ class PatientsViewModel(
         clearError()
     }
 
-    fun more() { _query.update { it.copy(limit = it.limit + 50) } }
+    fun nextPage(filter: PatientQuery, last: PatientSummary) {
+        if (query.value != filter) return
+        history.add(filter.after)
+        _query.value = filter.copy(after = last.cursor(filter.order))
+        select(null)
+    }
+
+    fun previousPage(filter: PatientQuery) {
+        if (query.value != filter || history.isEmpty()) return
+        _query.value = filter.copy(after = history.removeAt(history.lastIndex))
+        select(null)
+    }
     fun retry() { refresh.update { it + 1 } }
     fun clearNotice() { _notice.value = null }
     fun clearError() {
@@ -129,7 +148,7 @@ class PatientsViewModel(
     }
 
     fun archive(patient: Patient) = mutate {
-        patients.setArchived(patient.id, !patient.archived)
+        patients.setArchived(patient.id, !patient.archived, patient.modifiedAt)
         _notice.value = if (patient.archived) "Patient restored" else "Patient archived"
         if (selection.value == patient.id) select(null)
     }

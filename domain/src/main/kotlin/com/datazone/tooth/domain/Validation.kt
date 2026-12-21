@@ -3,13 +3,31 @@ package com.datazone.tooth.domain
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
+// Keep Unicode letters and normal RTL writing. Reject hidden direction overrides,
+// invalid UTF-16, and control characters instead of silently changing a clinical record.
+fun String.safeText(multiline: Boolean = false): Boolean {
+    var index = 0
+    while (index < length) {
+        val point = codePointAt(index)
+        if (point in 0xD800..0xDFFF || point in 0x202A..0x202E || point in 0x2066..0x2069 ||
+            point == 0xFEFF || point == 0x200B || point == 0x2028 || point == 0x2029) return false
+        if (Character.isISOControl(point) && !(multiline && (point == 9 || point == 10 || point == 13))) return false
+        index += Character.charCount(point)
+    }
+    return true
+}
+
+private const val CONTROL_ERROR = "Remove unsupported or invisible control characters."
+
 private fun nameError(input: String): String? = when {
+    !input.safeText() -> CONTROL_ERROR
     input.trim().length !in 2..120 || input.none(Char::isLetter) ->
         "Enter a name with 2 to 120 characters."
     else -> null
 }
 
 private fun phoneError(input: String): String? = when {
+    !input.safeText() -> CONTROL_ERROR
     input.length > 32 || input.digits().length !in 7..15 ||
         !input.trim().matches(Regex("\\+?[0-9() .-]+")) ->
         "Enter a phone number with 7 to 15 digits."
@@ -17,6 +35,7 @@ private fun phoneError(input: String): String? = when {
 }
 
 fun birthDateError(input: String, today: LocalDate = LocalDate.now()): String? {
+    if (!input.safeText()) return CONTROL_ERROR
     val date = try {
         LocalDate.parse(input.trim())
     } catch (_: DateTimeParseException) {
@@ -52,6 +71,7 @@ fun Clinic.errors(): Map<Field, String> = buildMap {
     nameError(name)?.let { put(Field.NAME, it) }
     nameError(dentist)?.let { put(Field.DENTIST, it) }
     phoneError(phone)?.let { put(Field.PHONE, it) }
+    if (!address.safeText(true)) put(Field.ADDRESS, CONTROL_ERROR)
     if (address.trim().length !in 2..300) put(Field.ADDRESS, "Enter a clinic address (2 to 300 characters).")
 }
 
@@ -59,10 +79,14 @@ fun PatientInfo.errors(today: LocalDate = LocalDate.now()): Map<Field, String> =
     nameError(name)?.let { put(Field.NAME, it) }
     birthDateError(birthDate, today)?.let { put(Field.DOB, it) }
     phoneError(phone)?.let { put(Field.PHONE, it) }
+    if (!address.safeText(true)) put(Field.ADDRESS, CONTROL_ERROR)
+    if (!emergencyContact.safeText(true)) put(Field.EMERGENCY, CONTROL_ERROR)
+    if (!alerts.safeText(true)) put(Field.ALERTS, CONTROL_ERROR)
     if (address.length > 300) put(Field.ADDRESS, "Use up to 300 characters.")
     if (emergencyContact.length > 160) put(Field.EMERGENCY, "Use up to 160 characters.")
-    if (!validEmail(email.trim())) put(Field.EMAIL, "Enter a valid email address or leave it blank.")
+    if (!email.safeText() || !validEmail(email.trim())) put(Field.EMAIL, "Enter a valid email address or leave it blank.")
     fun checkLength(field: Field, value: String) {
+        if (!value.safeText(true)) put(field, CONTROL_ERROR)
         if (value.length > 4000) put(field, "Use up to 4,000 characters.")
     }
     checkLength(Field.NOTES, notes)

@@ -7,18 +7,20 @@ import androidx.room.migration.Migration
 
 @Database(
     entities = [
-        ClinicEntity::class, PatientEntity::class, AppSettingsEntity::class,
+        BackupEvent::class, ClinicEntity::class, PatientEntity::class, AppSettingsEntity::class,
         TreatmentStep::class, RecordEvent::class, ClinicalFile::class, FilePart::class,
         Entry::class, EntryVersion::class, ReceiptImage::class, FinancePreferences::class,
         ExpenseCategory::class, Visit::class,
         ExamEntity::class, ExamToothEntity::class, DentalChangeEntity::class,
         ClinicalConditionEntity::class, SurfaceFindingEntity::class, DentalNoteEntity::class,
     ],
-    version = 5,
-    autoMigrations = [AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
+    version = 6,
+    autoMigrations = [AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6)],
     exportSchema = true,
 )
 abstract class ToothDatabase : RoomDatabase() {
+    abstract fun backups(): BackupDao
     abstract fun care(): CareDao
     abstract fun finance(): FinanceDao
     abstract fun dental(): DentalDao

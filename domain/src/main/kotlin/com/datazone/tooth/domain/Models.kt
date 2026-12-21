@@ -87,6 +87,8 @@ data class PatientSummary(
     val phone: String,
     val archived: Boolean,
     val registered: String,
+    val modifiedAt: Long,
+    val nameKey: String,
 )
 
 data class PatientStats(val active: Long, val archived: Long, val thisMonth: Long)
@@ -116,12 +118,21 @@ data class RegisterFilters(
     val count get() = listOf(gender != null, alerts, allergy, openPlans, children, thisMonth).count { it }
 }
 
+data class PatientCursor(val key: String, val id: Long)
+
+fun PatientSummary.cursor(order: SortOrder) = PatientCursor(when (order) {
+    SortOrder.NEWEST, SortOrder.OLDEST -> registered
+    SortOrder.NAME -> nameKey
+    SortOrder.UPDATED -> modifiedAt.toString()
+}, id)
+
 data class PatientQuery(
     val text: String = "",
     val archived: Boolean = false,
     val order: SortOrder = SortOrder.NEWEST,
     val limit: Int = 50,
     val filters: RegisterFilters = RegisterFilters(),
+    val after: PatientCursor? = null,
 )
 
 private val spaces = Regex("\\s+")
@@ -142,7 +153,7 @@ interface PatientRepository {
         reviewed: Set<Long> = emptySet(),
         expectedModifiedAt: Long? = null,
     )
-    suspend fun setArchived(id: Long, archived: Boolean)
+    suspend fun setArchived(id: Long, archived: Boolean, expectedModifiedAt: Long? = null)
 }
 
 interface SortPreference {

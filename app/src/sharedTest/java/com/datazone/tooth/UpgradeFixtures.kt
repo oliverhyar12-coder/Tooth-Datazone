@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.junit.Assert.*
 
+const val SCHEMA_V5 = "com.datazone.tooth.data.database.ToothDatabase/5.json"
 const val SCHEMA_V4 = "com.datazone.tooth.data.database.ToothDatabase/4.json"
 const val SCHEMA_V3 = "com.datazone.tooth.data.database.ToothDatabase/3.json"
 const val SCHEMA_V2 = "com.datazone.tooth.data.database.ToothDatabase/2.json"
@@ -58,6 +59,13 @@ suspend fun verifyUpgrade(context: Context, schema: String, factory: SupportSQLi
                 db.execSQL("INSERT INTO exam_teeth(id,examId,fdi) VALUES (1,1,16)")
                 db.execSQL("INSERT INTO dental_changes(id,toothId,action,reason,recordedAt) VALUES (1,1,'ADD','',1)")
                 db.execSQL("INSERT INTO clinical_conditions VALUES (1,'CROWN','COMPLETED',0)")
+            }
+            if (version >= 5) {
+                db.execSQL("UPDATE patients SET alerts='Sample alert', dentalHistory='Earlier visit' WHERE id=15")
+                db.execSQL("INSERT INTO record_events VALUES(1,7,'Archived','',100)")
+                db.execSQL("INSERT INTO treatment_steps VALUES(1,1,'FILLING','O','PLANNED','Example plan',123,NULL,NULL)")
+                db.execSQL("INSERT INTO clinical_files VALUES(1,7,'Example','application/pdf',5,321,0)")
+                db.execSQL("INSERT INTO clinical_file_parts VALUES(1,0,X'255044462D')")
             }
             if (version >= 4) {
                 db.execSQL("INSERT INTO appointments VALUES(9,15,'2025-02-11',540,30,'Sample visit','BOOKED',1)")
@@ -143,7 +151,14 @@ suspend fun verifyUpgrade(context: Context, schema: String, factory: SupportSQLi
                     assertEquals("Test allergy", repo.find(15).first()!!.info.allergies)
                     assertEquals(BloodType.B_POS, repo.find(15).first()!!.info.bloodType)
                 }
-                assertEquals(5, db.openHelper.readableDatabase.version)
+                if (version >= 5) {
+                    assertEquals("Sample alert", repo.find(15).first()!!.info.alerts)
+                    assertEquals("Earlier visit", repo.find(15).first()!!.info.dentalHistory)
+                    assertEquals(16, finance.care.pending(7).first().single().fdi)
+                    assertArrayEquals("%PDF-".toByteArray(), finance.care.read(7, 1))
+                }
+                assertTrue(finance.backup.history(5).first().isEmpty())
+                assertEquals(6, db.openHelper.readableDatabase.version)
             }
         } finally {
             context.deleteDatabase(name)

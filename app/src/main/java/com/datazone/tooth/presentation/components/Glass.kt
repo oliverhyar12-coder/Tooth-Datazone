@@ -115,11 +115,12 @@ fun GlassButton(
 fun LoadingSkeleton() {
     val opacity = if (ValueAnimator.areAnimatorsEnabled()) {
         rememberInfiniteTransition(label = "loading").animateFloat(.48f, .90f,
-            infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "skeleton").value
-    } else .8f
-    Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "skeleton")
+    } else null
+    Column(Modifier.fillMaxWidth().padding(20.dp).graphicsLayer { alpha = opacity?.value ?: .8f },
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(.44f, .94f, .7f).forEach {
-            Spacer(Modifier.fillMaxWidth(it).height(16.dp).background(colors.outlineVariant.copy(opacity), MaterialTheme.shapes.medium))
+            Spacer(Modifier.fillMaxWidth(it).height(16.dp).background(colors.outlineVariant, MaterialTheme.shapes.medium))
         }
     }
 }

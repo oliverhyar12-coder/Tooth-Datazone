@@ -38,10 +38,15 @@ fun GlassTextField(
 ) {
     val interaction = LocalTextInteraction.current
     val password = keyboard == KeyboardType.NumberPassword
+    val maximum = when {
+        password -> 12
+        keyboard == KeyboardType.Password -> 256
+        else -> 8192
+    }
     OutlinedTextField(
         value = value, onValueChange = {
             interaction()
-            if (!password || (it.length <= 12 && it.digits() == it)) onChange(it)
+            if (it.length <= maximum && (!password || it.digits() == it)) onChange(it)
         },
         label = { Text(label) }, modifier = modifier.fillMaxWidth(),
         colors = OutlinedTextFieldDefaults.colors(

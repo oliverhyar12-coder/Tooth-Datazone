@@ -1,6 +1,23 @@
 # Android performance review
 
-## Local measurements
+## Milestone 5 register
+
+`PatientsViewModel` delays a new text search for 140 ms and cancels obsolete subscriptions. Room binds the filter arguments and reads up to 51 summaries. The view displays 50 and tests the extra row for availability of another page. Navigation keeps a cursor of the last visible sort key and integer ID per visited page. Changing criteria resets the cursor history. An archived or modified record may move when data changes. The list reflects live data and the selected profile still observes its own ID.
+
+Run `python3 scripts/benchmark-register.py` in a checkout with the Milestone 4 commit available. The script builds the v6 schema in host SQLite memory with the same 10,000-row synthetic fixture as the tests. It compares the historical SQL at `7107613` with equivalent current query shapes, asserting identical displayed records. Each measurement includes Python row creation. Timings are medians of 31 process CPU samples after five warmups using SQLite 3.53.1.
+
+| Operation | 0.5.0 µs | 0.6.0 µs |
+| --- | ---: | ---: |
+| First 50 patients | 77.8 | 64.1 |
+| Full TD identifier | 4,597.1 | 4.5 |
+| Infix of name | 4,580.8 | 3,353.1 |
+| Read page 200 with previous boundary known | 10,053.7 | 38.4 |
+
+The full ID uses the primary key. The latest-first register uses the existing archived, registered and ID index. The prior screen loaded all 10,000 summaries by the last page. These figures measure one page request with the boundary known. They exclude traversal of earlier pages, SQLCipher, Flow and UI. General substring search still scans matching status rows. Profile it on representative hardware before adding any full-text index.
+
+The launch animation now waits up to 220 ms of explicit delay instead of 490 ms when animations are enabled. The UI still waits for credential status. Skeleton alpha changes use a graphics layer to avoid redrawing the entire surrounding composition each frame. No always-on background task or additional blur pass is required. See the [Milestone 5 report](../MILESTONE_5_REPORT.md) for Android results.
+
+## Earlier local measurements
 
 The same offline, software-emulated x86 Android 8.0 AVD held two synthetic patients and their historical chart. The app was stopped and started three times per version. Timing is Android Activity Manager’s first activity launch time. Memory is the first total PSS column from `dumpsys meminfo`, sampled nine seconds after each launch at the locked screen. The upgrade used the same debug signature and no app data reset.
 
@@ -49,7 +66,7 @@ The comparison isolates specific index lookups. The production ledger additional
 
 1. Run release-like builds with stable signing and the same fixture on a maintained midrange phone and a high-refresh tablet. Test portrait, landscape, keyboard resize, split screen and reduced motion.
 2. Run AndroidX Macrobenchmark cold and warm starts, encrypted unlock, chart panning, scrolling the register, recording a payment and running a year report. Compare frame deadlines at 60, 90 and 120 Hz. Measure CPU, GPU overdraw, heap, GC, thermal throttling and power with and without dialog blur.
-3. Repeat with a large synthetic register, several years of payments and many image attachments. Inspect query plans, restore duration and peak disk use. Evaluate keyset pagination, full-text search and a custom Baseline Profile from measured hot paths. No custom Baseline Profile or frame-rate guarantee is included here.
+3. Repeat with a large synthetic register, several years of payments and many image attachments. Inspect query plans, restore duration and peak disk use. Evaluate full-text search and a custom Baseline Profile from measured hot paths. No custom Baseline Profile or frame-rate guarantee is included here.
 
 ## Milestone 4 implementation
 

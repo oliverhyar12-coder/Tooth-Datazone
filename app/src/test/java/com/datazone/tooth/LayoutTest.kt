@@ -30,6 +30,8 @@ import com.datazone.tooth.presentation.auth.Gate
 import com.datazone.tooth.presentation.auth.SessionViewModel
 import com.datazone.tooth.presentation.auth.Welcome
 import com.datazone.tooth.presentation.navigation.Workspace
+import com.datazone.tooth.presentation.finance.*
+import com.datazone.tooth.data.repository.LocalPatientRepository
 import com.datazone.tooth.presentation.theme.ToothTheme
 import java.io.File
 import kotlinx.coroutines.flow.first
@@ -71,7 +73,7 @@ class LayoutTest {
 
     private val searchLabel = "Name, ID, phone or email"
 
-    private fun workspace(mode: ThemeMode, more: Boolean = false) {
+    private fun workspace(mode: ThemeMode, more: Boolean = false, documents: Documents = Documents()) {
         val patients = runBlocking {
             val repo = gateway.setup(clinic, "846291").patients
             if (more) {
@@ -88,7 +90,7 @@ class LayoutTest {
         val open = Gate.Open(patients, clinic, Preferences(mode), false, LocalDentalRepository(database),
             com.datazone.tooth.data.repository.FinanceRepository(database))
         ui.setContent {
-            CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+            CompositionLocalProvider(LocalSaveableStateRegistry provides null, LocalDocuments provides documents) {
                 ToothTheme(mode) { Workspace(open, session, false, null, false, {}) }
             }
         }
@@ -539,5 +541,44 @@ class LayoutTest {
         awaitText("0 of 1")
         ui.onNodeWithText("Filling").performScrollTo().assertIsDisplayed()
         snapshot("clinical-activity")
+    }
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun phonePagesAndResetsWhenSearchChanges() {
+        workspace(ThemeMode.DARK)
+        val patients = LocalPatientRepository(database)
+        runBlocking {
+            repeat(54) {
+                patients.add(PatientInfo("Synthetic $it", "1990-01-01", phone = "20255502" + it.toString().padStart(2, '0')))
+            }
+        }
+        ui.onNodeWithText("Patients").performClick()
+        awaitText(searchLabel)
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Next patients"))
+        ui.onNodeWithText("Next patients").performClick()
+        awaitText("Previous patients")
+        ui.onNodeWithText("Previous patients").performClick()
+        ui.waitForIdle()
+        ui.onNodeWithText(searchLabel).performTextInput("TD-000001")
+        awaitText("Casey Sample")
+        ui.onNodeWithText("Previous patients").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h700dp-land-mdpi")
+    fun tabletRecoveryControlsAndProtectedExport() {
+        val documents = Documents()
+        workspace(ThemeMode.LIGHT, documents = documents)
+        ui.onNodeWithText("Settings").performClick()
+        awaitText("Verify backup")
+        ui.onNodeWithText("Verify backup").performScrollTo().assertIsDisplayed()
+        snapshot("recovery-tablet")
+        ui.onNodeWithText("Backup history").performScrollTo().assertIsDisplayed()
+        ui.runOnIdle { documents.pending = Transfer(Operation.INVOICE, id = 1, revision = 1) to android.net.Uri.EMPTY }
+        awaitText("Export passphrase")
+        ui.onNodeWithText("Confirm").performClick()
+        ui.onNodeWithText("Use a matching passphrase", substring = true).assertExists()
+        snapshot("export-tablet")
+        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithText("Export passphrase").assertDoesNotExist()
     }
 }

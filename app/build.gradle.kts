@@ -1,9 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     kotlin("android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
     id("com.google.dagger.hilt.android")
+}
+
+val releaseMetadata = Properties().apply {
+    rootProject.file("version.properties").inputStream().use { load(it) }
 }
 
 android {
@@ -14,8 +20,8 @@ android {
         applicationId = "com.datazone.tooth"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = releaseMetadata.getProperty("versionCode").toInt()
+        versionName = releaseMetadata.getProperty("versionName")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -27,6 +33,8 @@ android {
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
         release {
+            isDebuggable = false
+            isJniDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -79,6 +87,8 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.4")
     implementation("androidx.sqlite:sqlite-ktx:2.7.0")
     implementation("net.zetetic:sqlcipher-android:4.22.0")
+    // Streaming AES ZIP output for documents that leave the clinic.
+    implementation("net.lingala.zip4j:zip4j:2.12.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16.1")
@@ -87,4 +97,15 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
+}
+
+tasks.register("releaseInventory") {
+    val inventory = layout.buildDirectory.file("reports/release-maven.txt")
+    doLast {
+        val components = configurations.getByName("releaseRuntimeClasspath").incoming.resolutionResult.allComponents
+        val ids = components.mapNotNull { it.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier }
+        val file = inventory.get().asFile
+        file.parentFile.mkdirs()
+        file.writeText(ids.map { "${it.group}:${it.module}:${it.version}" }.distinct().sorted().joinToString("\n", postfix = "\n"))
+    }
 }

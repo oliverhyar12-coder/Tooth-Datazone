@@ -1,4 +1,4 @@
-# Milestone 4 verification
+# Milestone 5 verification
 
 All fixtures are fictional. Run emulator checks on a fresh disposable test AVD. Never install development APKs over a clinic’s only copy of its records.
 
@@ -7,13 +7,31 @@ All fixtures are fictional. Run emulator checks on a fresh disposable test AVD. 
 | Command | Coverage |
 | --- | --- |
 | `./gradlew :domain:test` | All 52 FDI positions, valid surfaces, mixed selection, draft validation, age boundaries, optional medical values, email, dates and field validation, new PIN policy, clock handling, escalating throttling and the idle deadline |
-| `./gradlew :app:testDebugUnitTest` | All four Room upgrade paths, chart isolation, optimistic concurrency, revision history, zoom geometry, tablet and phone chart interactions, duplicate and stale write handling, dashboard totals, DataStore, patient updates, sorting, search, archiving, PIN wrapping, tampering, restart, interrupted setup, idle lock, payment races, audit history, recurrence, appointments, encrypted backup, v4 backup compatibility, plan completion and rollback, file isolation, calendar navigation, CSV and Compose flows |
+| `./gradlew :app:testDebugUnitTest` | All five Room upgrade paths, chart isolation, optimistic concurrency, revision history, zoom geometry, tablet and phone chart interactions, duplicate and stale write handling, dashboard totals, DataStore, patient updates, sorting, search, archiving, PIN wrapping, tampering, restart, interrupted setup, idle lock, payment races, audit history, recurrence, appointments, encrypted backup, v4 backup compatibility, plan completion and rollback, file isolation, calendar navigation, CSV and Compose flows |
 | `./gradlew :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest :app:lint :app:lintRelease` | Packaging, Android test compilation, release verification and static checks |
 | `./gradlew :app:connectedDebugAndroidTest` | Real Android Keystore API, SQLCipher database creation and schema migration, encrypted header check, invalid and valid PIN, archive and restore, secure-window flag, background and resume lock |
 
 The JVM Android suite uses Robolectric API 35 with a software device-key substitute and framework SQLite. This isolates repository and credential behavior without pretending to exercise the Android Keystore provider or native SQLCipher on a workstation. The Android device suite runs those adapters. The fresh-install security test skips an installation that already has a vault or database and leaves its fictional clinic on the disposable AVD. Use a new AVD for each clean run. Check the skipped count, especially on reruns. Password derivation and dex optimization can take minutes under software CPU emulation.
 
 The Compose tests use a 390 × 840 dp phone, a 720 × 1080 dp portrait tablet, and 960 × 640, 1024 × 700 and 1280 × 800 dp landscape tablets. For local visual review only, set `TDZ_LAYOUT_REVIEW=1` and run `./gradlew :app:testDebugUnitTest --tests '*LayoutTest' --rerun-tasks`. The test host writes fictional, synthetic screen captures under the ignored `app/build/layout-review/` directory. This does not change app screenshot protection. Test reports are under each module’s `build/reports/`.
+
+## Milestone 5 coverage
+
+- `RegisterStressTest` seeds 10,000 synthetic rows, closes and reopens the SQLite file, then traverses 200 pages in each of four orders. Tied sort keys, archive changes at the page boundary, formatted phone, exact ID, email and literal wildcard queries exercise stable navigation. It reports median timings without emitting patient data.
+- `SecurityTest` verifies protected ZIP reading, bad passwords, tampering, safe names, control rejection, no-write verification, late truncation rollback, successful restore history and refusal of weak new backup secrets.
+- `LayoutTest` exercises phone next and previous pages and renders the recovery controls and protected export validation in a tablet workspace. These use simulated Compose hosts. Selecting a Storage Access Framework provider and Android printing still need real-device tests.
+- `RecoveryTest` also exports an invoice from the restored encrypted database, reopens the encrypted ZIP and checks the PDF header.
+- `InstalledUpgradeTest` takes optional `-e checkPin yes` to verify a rejected PIN before the correct unlock. On the disposable Milestone 4 fixture run only the verify phase with `-e fictionalV3 verify -e checkReminders yes`. This actively tests reminder scheduling and removes the test notification.
+
+### Interrupted SQLCipher write
+
+Install both debug APKs on a **disposable Android emulator** with an initialized fictional clinic, the same developer identity and airplane mode enabled. Use `ANDROID_SERIAL=emulator-5554 scripts/check-process-recovery.sh` with the matching emulator serial. This test kills the debug process, so save unsaved work first. Never run it on a clinic device.
+
+The first process commits 10,000 synthetic patients in an isolated randomly named database. It checks indexed and substring queries, starts an archive update and signals readiness while that transaction remains uncommitted. The script stops the process and starts another instrumented process. Android reports an expected interruption for the first invocation. The second uses a temporary Keystore-protected secret, verifies the active count, original state and database integrity, and removes the fixture. Only the final successful assertion and zero script status count as a pass. Loss of power, storage failure and file-system damage require separate drills.
+
+### Release checks
+
+Use [Release](RELEASE.md) for the packaged manifest and alignment gate, dependency review, signing controls and installation. Recheck the credential error paths and smoke-test startup with an isolated test certificate on a fresh AVD before asking the release owner to sign.
 
 ## Milestone 4 coverage
 
@@ -34,7 +52,7 @@ The recovery test uses two temporary, independently keyed SQLCipher databases. C
 
 ## In-place upgrade in airplane mode
 
-`EncryptedUpgradeTest` exercises all four earlier exported source schemas in temporary, independently keyed databases and removes only its own files. For a process restart test, `InstalledUpgradeTest` is opt-in. Run it **only** on a disposable AVD containing the fictional clinic left by the Milestone 1 `DeviceSecurityTest`. It attempts the fixture PIN, verifies the expected clinic and original patient before writing, then leaves a second synthetic patient on the AVD. All other installations should skip this test. Use the same debug signing identity for both versions. Set airplane mode and disable Wi-Fi before running the following from the repository root.
+`EncryptedUpgradeTest` exercises all five earlier exported source schemas in temporary, independently keyed databases and removes only its own files. For a process restart test, `InstalledUpgradeTest` is opt-in. Run it **only** on a disposable AVD containing the fictional clinic left by the Milestone 1 `DeviceSecurityTest`. It attempts the fixture PIN, verifies the expected clinic and original patient before writing, then leaves a second synthetic patient on the AVD. All other installations should skip this test. Use the same debug signing identity for both versions. Set airplane mode and disable Wi-Fi before running the following from the repository root.
 
 ```sh
 ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest

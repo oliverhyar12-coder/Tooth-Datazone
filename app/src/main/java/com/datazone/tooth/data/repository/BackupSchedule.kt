@@ -5,6 +5,9 @@ import android.util.AtomicFile
 import com.datazone.tooth.core.security.*
 import java.io.File
 import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.*
+import java.security.DigestOutputStream
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -29,7 +32,7 @@ class BackupSchedule(private val directory: File, keys: DeviceKeys) {
 
     suspend fun enable(backup: ClinicBackup, days: Int, phrase: String): BackupStatus = withContext(Dispatchers.IO) {
         require(days == 1 || days == 7)
-        require(phrase.length in 12..256) { "Use 12–256 characters." }
+        require(strongPassphrase(phrase)) { "Use 16–256 characters, at least 8 different characters and no outer spaces." }
         mutex.withLock {
             create(backup, phrase)
             rule.save("$days\n$phrase")
@@ -51,20 +54,28 @@ class BackupSchedule(private val directory: File, keys: DeviceKeys) {
         check(folder.isDirectory || folder.mkdirs())
         val previous = files().firstOrNull()?.baseFile
         val target = if (previous == snapshot(0).baseFile) snapshot(1) else snapshot(0)
-        val output = target.startWrite()
+        // Keep both good slots until the complete candidate authenticates on disk.
+        val pending = File(folder, "pending.tdz")
         try {
-            backup.export(phrase, output)
-            output.fd.sync()
-            target.finishWrite(output)
-        } catch (error: Throwable) {
-            target.failWrite(output)
-            throw error
+            val digest = pending.outputStream().use { output ->
+                backup.snapshot(phrase, output).also { output.fd.sync() }
+            }
+            val proof = pending.inputStream().use { backup.verify(phrase, it) }
+            check(proof.digest == digest)
+            Files.move(pending.toPath(), target.baseFile.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            backup.record(BackupAction.ROTATED, digest)
+        } finally {
+            pending.delete()
         }
     }
 
     suspend fun copy(stamp: Long, output: OutputStream) = withContext(Dispatchers.IO) {
         mutex.withLock {
-            files().single { it.baseFile.lastModified() == stamp }.openRead().use { it.copyTo(output) }
+            val hash = sha256()
+            files().single { it.baseFile.lastModified() == stamp }.openRead().use {
+                it.copyTo(DigestOutputStream(output, hash))
+            }
+            hash.fingerprint()
         }
     }
 

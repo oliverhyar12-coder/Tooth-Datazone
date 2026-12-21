@@ -37,6 +37,11 @@ class PatientDataTest {
         verifyUpgrade(context, schema, FrameworkSQLiteOpenHelperFactory())
     }
 
+    @Test fun upgradeV5RetainsAttachmentsAlertsAndPlans() = runBlocking {
+        val schema = checkNotNull(javaClass.getResourceAsStream("/$SCHEMA_V5")).bufferedReader().use { it.readText() }
+        verifyUpgrade(context, schema, FrameworkSQLiteOpenHelperFactory())
+    }
+
     @Test fun upgradeV4PreservesVisitsCurrencyAndLedger() = runBlocking {
         val schema = checkNotNull(javaClass.getResourceAsStream("/$SCHEMA_V4")).bufferedReader().use { it.readText() }
         verifyUpgrade(context, schema, FrameworkSQLiteOpenHelperFactory())
@@ -99,7 +104,11 @@ class PatientDataTest {
             assertTrue(runCatching {
                 repo.edit(id, info, expectedModifiedAt = original.modifiedAt)
             }.exceptionOrNull() is StalePatient)
-            repo.setArchived(id, true)
+            assertTrue(runCatching {
+                repo.setArchived(id, true, original.modifiedAt)
+            }.exceptionOrNull() is StalePatient)
+            assertFalse(repo.find(id).first()!!.archived)
+            repo.setArchived(id, true, changed.modifiedAt)
             assertTrue(runCatching { repo.edit(id, info) }.exceptionOrNull() is StalePatient)
             assertEquals(PatientStats(5, 1, 6), repo.stats(month).first())
             repo.setArchived(id, false)

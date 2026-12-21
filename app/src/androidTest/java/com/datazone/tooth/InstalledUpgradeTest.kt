@@ -58,6 +58,12 @@ class InstalledUpgradeTest {
                 vm = ViewModelProvider(it)[SessionViewModel::class.java]
             }
             withTimeout(300_000) { vm.gate.first { it is Gate.Locked } }
+            if (args.getString("checkPin") == "yes") {
+                scenario.onActivity { vm.login("489271") }
+                withTimeout(300_000) { vm.busy.first { !it } }
+                assertTrue(vm.gate.value is Gate.Locked)
+                assertTrue(vm.message.value?.startsWith("Incorrect PIN") == true)
+            }
             scenario.onActivity { vm.login("794261") } // DeviceSecurityTest's synthetic fixture
             val session = withTimeout(300_000) { vm.gate.first { it is Gate.Open } } as Gate.Open
             val repo = session.patients
