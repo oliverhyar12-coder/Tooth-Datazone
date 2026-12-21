@@ -489,16 +489,27 @@ class LayoutTest {
         awaitText("Save plan")
         ui.onNodeWithText("Plan notes").performScrollTo().performTextInput("Sample restoration")
         ui.onNodeWithText("Save plan").performClick()
+        fun awaitDialogClosed(title: String) {
+            ui.waitUntil(15_000) { ui.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty() }
+        }
+        awaitDialogClosed("Plan treatment · FDI 55")
         awaitText("Start")
         ui.onNodeWithText("Start").performScrollTo().performClick()
         awaitText("Ongoing · FDI 55")
         ui.onNodeWithText("Confirm").performClick()
-        awaitText("Complete")
+        // Both planned and ongoing steps allow completion. Wait for Room's updated
+        // row and the confirmation dialog to close before acting on the next step.
+        awaitDialogClosed("Ongoing · FDI 55")
+        ui.waitUntil(15_000) {
+            ui.onAllNodesWithText("Ongoing · ", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                ui.onAllNodesWithText("Start").fetchSemanticsNodes().isEmpty()
+        }
         ui.onNodeWithText("Complete").performScrollTo().assertIsDisplayed()
         snapshot("active-treatment")
         ui.onNodeWithText("Complete").performClick()
         awaitText("Completed · FDI 55")
         ui.onNodeWithText("Confirm").performClick()
+        awaitDialogClosed("Completed · FDI 55")
         awaitText("Completed procedure")
         ui.onNodeWithContentDescription("Back to patient").performClick()
         awaitText("Treatment timeline")
