@@ -63,8 +63,8 @@ class FinanceViewModel(val repo: FinanceRepository, val patients: PatientReposit
         val span = DateRange(minOf(previous.start, range.start), maxOf(current.end, range.end))
         return combine(repo.totals(currency, span), repo.debts(currency)) { sums, balances ->
             OverviewFigures(
-                report(current, sums).totals, report(previous, sums).totals,
-                report(Period.DAY.range(today), sums).totals, report(range, sums), balances,
+                totalsWithin(current, sums), totalsWithin(previous, sums),
+                totalsWithin(Period.DAY.range(today), sums), report(range, sums), balances,
             )
         }.flowOn(Dispatchers.Default)
     }

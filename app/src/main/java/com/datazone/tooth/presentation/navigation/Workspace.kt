@@ -4,8 +4,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.layout.*
@@ -48,7 +46,7 @@ import com.datazone.tooth.presentation.settings.Settings
 import com.datazone.tooth.presentation.settings.SessionAutomation
 import com.datazone.tooth.presentation.theme.*
 
-private enum class Section(val route: String, val label: String, val icon: Int) {
+internal enum class Section(val route: String, val label: String, val icon: Int) {
     HOME("home", "Dashboard", R.drawable.ic_layout_dashboard),
     PATIENTS("patients", "Patients", R.drawable.ic_users_round),
     SCHEDULE("schedule", "Schedule", R.drawable.ic_calendar_days),
@@ -204,30 +202,6 @@ private fun AdaptiveScaffold(
                     bottomBar = { if (!tablet && !editing) GlassNavigationBar(section, choose) },
                     content = content,
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GlassNavigationBar(selected: Section, go: (Section) -> Unit) {
-    Surface(
-        Modifier.padding(horizontal = 10.dp, vertical = 8.dp).fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge, color = colors.surface.copy(.88f),
-        shadowElevation = 8.dp, border = BorderStroke(1.dp, Color.White.copy(if (darkGlass) .18f else .86f)),
-    ) {
-        Row(Modifier.padding(5.dp)) {
-            Section.entries.forEach { item ->
-                val active = selected == item
-                val tint by animateColorAsState(if (active) colors.primary else colors.onSurfaceVariant, label = "tab")
-                val bg by animateColorAsState(if (active) colors.primaryContainer else Color.Transparent, label = "tab surface")
-                Column(Modifier.weight(1f).clip(MaterialTheme.shapes.large).background(bg)
-                    .selectable(active, role = Role.Tab) { go(item) }.heightIn(min = 58.dp).padding(vertical = 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Glyph(item.icon, 21.dp, tint)
-                    Text(if (item == Section.HOME) "Home" else item.label, color = tint,
-                        style = type.labelMedium.copy(fontSize = 11.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
             }
         }
     }

@@ -2,9 +2,15 @@
 
 **Native, offline dental clinic management for Android · Developed by Data Zone**
 
-Version 0.6.0 (Milestone 5) supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, tracking SDK, or runtime network dependency.
+Version 1.0.0-rc.1 supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, tracking SDK, or runtime network dependency.
 
 > **Evaluation only. Use fictional records.** Make a passphrase-protected backup in **Settings** and rehearse recovery on a separate empty installation. A lost device, Keystore key or only unlock method can strand records created since the last usable backup. Uninstalling the app or clearing its storage can destroy them. See [Security and privacy](docs/SECURITY.md) before evaluation.
+
+## Milestone 6
+
+- Review repeated patient payment attempts and verify linked invoices, treatment completions and attachment records during backup recovery.
+- Swipe across the bottom navigation on phones. Use **TDZ Evaluation** to install alongside a copy signed by a different key.
+- Verify the release and confirm physical-device acceptance requirements before clinical deployment. [Milestone 6 validation report](MILESTONE_6_REPORT.md) · [installation and recovery](docs/RELEASE.md)
 
 ## Milestone 5
 
@@ -31,7 +37,7 @@ Read the [clinical workflow and recovery guide](docs/MILESTONE4.md) for a comple
 - Search immediately by name, generated ID, formatted phone number or email. Switch between active and archived records. Sort by name, newest or oldest registration, or last update. Confirmation is required before archiving or restoring a record. Archived records are read-only.
 - Check potential duplicates before saving. The warning includes active and archived matches and the reason for each. Review the original record before overriding a warning for a genuine separate patient, such as a sibling sharing a phone number.
 - Review the overview, medical history and clinical notes in the profile. Blood type, allergies, chronic diseases, medications, previous surgeries and additional history are optional. An empty medical entry means **unknown**. Existing general notes appear under Clinical notes. Each notes or history field accepts up to 4,000 characters.
-- Wide tablets place the register beside the selected patient and use a sidebar. Smaller windows switch to single-pane pages with a floating navigation bar. Edit clinic details and select system, light or dark appearance. Translucent surfaces, adaptive dialog blur and motion follow Android capabilities.
+- Wide tablets place the register beside the selected patient and use a sidebar. Smaller windows switch to single-pane pages with a floating navigation bar. Swipe across the phone bar to glide between sections, or tap a tab. Edit clinic details and select system, light or dark appearance. Translucent surfaces, adaptive dialog blur and motion follow Android capabilities.
 
 ## Interactive odontogram
 
@@ -57,7 +63,7 @@ See the [finance and scheduling guide](docs/FINANCE.md) for workflows, architect
 
 Follow the [release guide](docs/RELEASE.md) for versioning, artifact verification, signing and recovery.
 
-Keep the same package and signing certificate. The system installer must offer an update for an installed build. If signatures differ, keep the existing installation intact. Version 0.3.0 has no export facility, so it needs a matching signed upgrade first. Version 0.6.0 can restore TDZ4 and TDZ5 backups from 0.4.0 through 0.6.0 into a separate fresh clinic. Do a test restore and compare records before retiring any installation.
+Keep the same package and signing certificate. The system installer must offer an update for an installed build. If signatures differ, keep the existing installation intact. Version 0.3.0 has no export facility, so it needs a matching signed upgrade first. The release candidate can restore TDZ4 and TDZ5 backups into a separate fresh clinic. Do a test restore and compare records before retiring any installation.
 
 ## Build
 

@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
 import androidx.activity.ComponentActivity
 import androidx.core.view.drawToBitmap
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.room.Room
@@ -174,6 +175,44 @@ class LayoutTest {
                 ui.onAllNodesWithText("Test Second").fetchSemanticsNodes().isEmpty()
         }
         ui.onNodeWithText("Test Second").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun phoneGlassNavigationSupportsSwipesAndTaps() {
+        workspace(ThemeMode.DARK)
+        val bar = ui.onNodeWithTag("glass-navigation")
+        val home = hasText("Home") and isSelectable()
+        val patients = hasText("Patients") and isSelectable()
+        ui.onNode(home).assertIsSelected()
+
+        bar.performTouchInput {
+            swipe(Offset(width * .1f, centerY), Offset(width * .17f, centerY), 350)
+        }
+        ui.onNode(home).assertIsSelected()
+
+        bar.performTouchInput {
+            down(Offset(width * .1f, centerY))
+            moveTo(Offset(width * .3f, centerY), delayMillis = 60)
+        }
+        ui.onNode(home).assertIsSelected()
+        bar.performTouchInput { cancel() }
+        ui.onNode(home).assertIsSelected()
+
+        bar.performTouchInput {
+            swipe(Offset(width * .1f, centerY), Offset(width * .3f, centerY), 400)
+        }
+        ui.onNode(patients).assertIsSelected()
+        awaitText(searchLabel)
+
+        bar.performTouchInput {
+            swipe(Offset(width * .3f, centerY), Offset(width * .1f, centerY), 400)
+        }
+        ui.onNode(home).assertIsSelected()
+        awaitText("Today’s appointments")
+
+        ui.onNode(patients).performClick()
+        ui.onNode(patients).assertIsSelected()
+        awaitText(searchLabel)
     }
 
     @Test @Config(qualifiers = "w960dp-h640dp-land-mdpi")

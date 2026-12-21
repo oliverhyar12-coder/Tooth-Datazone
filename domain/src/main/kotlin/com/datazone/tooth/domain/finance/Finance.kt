@@ -79,6 +79,14 @@ data class Subtotal(val date: String, val category: String, val income: Long, va
 data class Interval(val range: DateRange, val totals: Totals)
 data class Report(val range: DateRange, val totals: Totals, val trend: List<Interval>, val distribution: Map<String, Long>)
 
+fun totalsWithin(range: DateRange, records: List<Subtotal>): Totals {
+    val start = range.start.toString()
+    val end = range.end.toString()
+    return records.fold(Totals()) { totals, item ->
+        if (item.date >= start && item.date <= end) totals.add(Totals(item.income, item.expense)) else totals
+    }
+}
+
 fun report(range: DateRange, records: List<Subtotal>): Report {
     val width = when {
         range.days <= 10 -> 1L

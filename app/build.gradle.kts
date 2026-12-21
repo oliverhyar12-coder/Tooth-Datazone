@@ -32,6 +32,11 @@ android {
 
     buildTypes {
         debug { applicationIdSuffix = ".debug" }
+        create("evaluation") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".evaluation"
+            matchingFallbacks += "debug"
+        }
         release {
             isDebuggable = false
             isJniDebuggable = false

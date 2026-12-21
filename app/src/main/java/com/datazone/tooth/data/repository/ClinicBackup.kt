@@ -165,13 +165,13 @@ class ClinicBackup(private val database: ToothDatabase) {
                 LEFT JOIN dental_exams visit ON visit.id=performed.examId
                 WHERE (s.stage='COMPLETED') != (s.performedId IS NOT NULL)
                  OR (s.performedId IS NOT NULL AND
-                     (visit.patientId!=origin.patientId OR visit.examDate<origin.examDate
+                     (f.changeId IS NULL OR visit.patientId!=origin.patientId OR visit.examDate<origin.examDate
                       OR planned.fdi!=performed.fdi OR f.recordType!='COMPLETED' OR f.code!=s.code))
                 LIMIT 1""").use { check(!it.moveToFirst()) }
             db.query("""SELECT p.id FROM entries p LEFT JOIN entries bill ON p.invoiceId=bill.id
-                WHERE p.invoiceId IS NOT NULL AND (p.kind!='INCOME' OR bill.kind!='CHARGE'
-                OR bill.patientId IS NOT p.patientId OR bill.currency!=p.currency
-                OR (p.archived=0 AND bill.archived!=0)) LIMIT 1""").use { check(!it.moveToFirst()) }
+                WHERE p.invoiceId IS NOT NULL AND (bill.id IS NULL OR p.kind!='INCOME' OR bill.kind!='CHARGE'
+                OR p.patientId IS NULL OR bill.patientId IS NOT p.patientId OR bill.currency!=p.currency
+                OR (p.archived=0 AND (bill.archived!=0 OR p.date<bill.date OR p.category!=bill.category))) LIMIT 1""").use { check(!it.moveToFirst()) }
             db.query("""SELECT bill.id FROM entries bill JOIN entries p ON p.invoiceId=bill.id
                 WHERE p.archived=0 GROUP BY bill.id HAVING SUM(p.amount)>bill.amount LIMIT 1""")
                 .use { check(!it.moveToFirst()) }

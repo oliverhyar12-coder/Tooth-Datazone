@@ -35,14 +35,14 @@ jobs:
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
           fi
       - name: Compile and assemble
-        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :app:releaseInventory
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleEvaluation :app:assembleRelease :app:releaseInventory
       - name: Inspect release manifest, version and APK alignment
         run: scripts/verify-release.sh
       - name: Run domain and Android JVM tests
         run: ./gradlew :domain:test :app:testDebugUnitTest
       - name: Check Android lint and Room schema
         run: |
-          ./gradlew :app:lint :app:lintRelease
+          ./gradlew :app:lintDebug :app:lintEvaluation :app:lintRelease
           test -z "$(git status --porcelain app/schemas)"
       - name: Upload release inventory and test results
         if: ${{ !cancelled() }}
@@ -61,5 +61,23 @@ jobs:
         with:
           name: tooth-data-zone-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Inspect and prepare separate evaluation APK
+        run: |
+          apk=app/build/outputs/apk/evaluation/app-evaluation.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/tooth-evaluation-manifest.txt"
+          grep -F "package: name='com.datazone.tooth.evaluation'" "$RUNNER_TEMP/tooth-evaluation-manifest.txt"
+          "$tools/apksigner" verify "$apk"
+          cd "$(dirname "$apk")"
+          sha256sum app-evaluation.apk > SHA256SUMS.txt
+      - name: Upload separate evaluation APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tooth-data-zone-evaluation
+          path: |
+            app/build/outputs/apk/evaluation/app-evaluation.apk
+            app/build/outputs/apk/evaluation/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14

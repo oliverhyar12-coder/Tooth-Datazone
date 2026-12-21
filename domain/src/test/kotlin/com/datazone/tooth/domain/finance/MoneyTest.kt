@@ -22,8 +22,11 @@ class MoneyTest {
         assertEquals(29L, dates.days)
         assertEquals(366L, Period.YEAR.range(day).days)
         assertEquals(7L, Period.WEEK.range(day).days)
-        val result = report(dates, listOf(Subtotal("2024-02-01", "A", 504, 200),
-            Subtotal("2024-02-29", "A", 0, 106), Subtotal("2024-03-01", "B", 5, 500)))
+        val rows = listOf(Subtotal("2024-02-01", "A", 504, 200),
+            Subtotal("2024-02-29", "A", 0, 106), Subtotal("2024-03-01", "B", 5, 500))
+        val result = report(dates, rows)
+        assertEquals(result.totals, totalsWithin(dates, rows))
+        assertEquals(Totals(0, 106), totalsWithin(Period.DAY.range(day), rows))
         assertEquals(198L, result.totals.net)
         assertEquals(mapOf("A" to 306L), result.distribution)
         assertEquals(day, result.trend.last().range.end)

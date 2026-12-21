@@ -64,10 +64,10 @@ class FinanceRepository(private val db: ToothDatabase) {
     suspend fun category(value: String) {
         val name = value.trim()
         require(value.safeText() && name.length in 1..60 && expenses.none { it.equals(name, true) }) { "Choose a new category of up to 60 characters." }
-        try {
-            dao.addCategory(ExpenseCategory(name.lowercase(Locale.ROOT), name))
-        } catch (_: android.database.sqlite.SQLiteConstraintException) {
-            throw IllegalArgumentException("This category already exists.")
+        db.withTransaction {
+            val key = name.lowercase(Locale.ROOT)
+            require(!dao.categoryKeyExists(key)) { "This category already exists." }
+            dao.addCategory(ExpenseCategory(key, name))
         }
     }
 
@@ -84,7 +84,7 @@ class FinanceRepository(private val db: ToothDatabase) {
             "Check the amount, description (500 characters) and supplier (120 characters)."
         }
         val date = LocalDate.parse(item.date)
-        require(date.year > 0 && date <= LocalDate.now()) { "Use a transaction date up to today." }
+        require(date.year in 1..9999 && date <= LocalDate.now()) { "Use a transaction date up to today." }
         val before = if (item.id == 0L) null else dao.row(item.id) ?: throw IllegalArgumentException(STALE)
         val old = before?.entry
         require(!item.archived && item.revision == (old?.revision ?: 1) && old?.archived != true) { STALE }
@@ -114,7 +114,15 @@ class FinanceRepository(private val db: ToothDatabase) {
             }
             EntryKind.INCOME -> {
                 require((item.patientId == null) == (item.invoiceId == null)) { "Select the patient’s invoice." }
-                item.invoiceId?.let { checkPayment(item, old?.amount ?: 0L) }
+                item.invoiceId?.let { invoice ->
+                    checkPayment(item, old?.amount ?: 0L)
+                    if (old == null) {
+                        val match = dao.matchingPayment(invoice, item.amount, item.date, item.method, item.description)
+                        require(match == null) {
+                            "Payment #$match already matches. Review the invoice. For a separate payment, add its receipt reference in Description."
+                        }
+                    }
+                }
             }
             EntryKind.EXPENSE -> {
                 require(item.invoiceId == null && item.patientId == null)

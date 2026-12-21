@@ -1,15 +1,29 @@
 # Installation, signing and recovery
 
-Tooth Data Zone 0.6.0 is an evaluation candidate. Use fictional data. Clinical deployment requires an approved signing identity, a release security review, tested backup recovery, clinical validation and a device management policy.
+Tooth Data Zone 1.0.0-rc.1 is a release candidate for acceptance testing. Use fictional data. Clinical deployment requires an approved signing identity, a release security review, tested backup recovery, clinical validation and a device management policy.
 
 ## Get an evaluation build
 
 1. On a disposable Android 8.0 or newer device, open the private repository while signed in. Choose **Actions → Android CI**, then a successful run on the intended commit.
-2. Under **Artifacts** download **tooth-data-zone-debug**. Extract the ZIP in Files. Open the APK using Android’s package installer. If required, allow installation from that trusted source temporarily, then disable the permission. The artifact expires after 14 days.
+2. Under **Artifacts** download **tooth-data-zone-debug**. Extract the ZIP in Files. Open the APK using Android’s package installer. If required, allow installation from that trusted source temporarily, then disable the permission. The artifact expires after 14 days. Use **tooth-data-zone-evaluation** for a separate first install. Sign successive updates with the same key.
 3. A workspace APK may have a different developer key from the Actions APK. Compare the signing certificate with the one used for the currently installed package. An Android preview size error means the viewer could not display the file. Download the ZIP and extract the APK locally.
 4. On first launch configure the fictional clinic and an unlock method. Keep a PIN fallback and test recovery before relying on biometric access. The app requires no network connection or account.
 
 Debug (`com.datazone.tooth.debug`) and release (`com.datazone.tooth`) use distinct sandboxes. Debug signing keys on temporary CI runners can change with every build. A debug install cannot be upgraded in place to the release package.
+
+## Evaluate alongside an existing installation
+
+Build the separate **TDZ Evaluation** app with `./gradlew :app:assembleEvaluation`. The APK in `app/build/outputs/apk/evaluation/` uses the package `com.datazone.tooth.evaluation`. Install it alongside an existing copy. It uses its own app storage, Keystore entries and database. Create a fictional clinic on first launch. Keep any existing app installed to retain access to its records.
+
+## Verify a downloaded update
+
+The app has no network permission or in-app updater. Download the intended artifact from the private GitHub Actions run over HTTPS. For a signed release or a consistently signed test channel, obtain the expected SHA-256 of the extracted APK from the trusted distributor and keep the original trusted APK used to install the app. Verify on a workstation with Python 3.11 or newer and Android Build Tools 35.
+
+```sh
+scripts/verify-update.py original.apk candidate.apk EXPECTED_SHA256_OF_CANDIDATE
+```
+
+The script requires a higher Android version code, an identical application ID, a matching single verified signing certificate and the expected file digest. Treat the original APK as a trusted input. The verifier deliberately rejects signer changes and same-version rebuilds. If the original signing key is unavailable, keep the existing installation and use the separate evaluation package on synthetic data.
 
 ## Update without clearing data
 
@@ -31,7 +45,7 @@ git status --porcelain app/schemas
 
 Investigate schema differences before signing. Review both lint reports, test results, the merged manifest, dependency inventory and the R8 mapping. Keep the mapping privately with the release provenance. The manifest check rejects unexpected permissions, debug flags, component exports, package or version changes, system backup, cleartext traffic and incorrect APK or 64-bit ELF alignment. Device testing and clinical review remain separate release gates.
 
-`version.properties` is the version source. Before each distribution increase the positive integer `versionCode` monotonically and set a three-part `versionName`. Room schema and portable file format versions change independently. Build from a reviewed, clean commit.
+`version.properties` is the version source. Before each distribution increase the positive integer `versionCode` monotonically and set a three-part `versionName` with an optional `-rc.N` suffix. Room schema and portable file format versions change independently. Build from a reviewed, clean commit.
 
 ## Sign on a trusted offline release host
 

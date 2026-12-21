@@ -1,5 +1,19 @@
 # Tooth Data Zone change log
 
+## 1.0.0-rc.1 · Milestone 6
+
+- Reject a repeated identical patient payment inside the invoice transaction. Give separate same-day payments distinct receipt references. Treat expense category collisions consistently on SQLite and SQLCipher.
+- Reject recovered payments that precede or disagree with their invoice and reject treatment completions without a completed clinical finding. Roll back inconsistent restores.
+- Compute dashboard headline totals without building unused chart intervals and expense distributions.
+- Add an opt-in, separately installed evaluation variant and verify update identity, version ordering, certificate and APK digest on a workstation. The core app keeps its offline permissions and Room schema version 6.
+- Record host and device validation scope and publication gates in [the Milestone 6 report](MILESTONE_6_REPORT.md).
+
+## 0.6.1 · Navigation and rendering
+
+- Drag across the phone navigation bar to move the glass indicator between sections, or tap a tab as before. Short drags settle back to the selected tab.
+- Draw the moving indicator without remeasuring the navigation layout. Reuse surface gradients and combine two glass card fills into one.
+- Keep the existing package identity and database schema so updates signed by the same key retain records.
+
 ## 0.6.0 · Milestone 5 · Evaluation candidate
 
 ### Security and recovery

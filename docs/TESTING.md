@@ -1,6 +1,20 @@
-# Milestone 5 verification
+# Android verification
 
 All fixtures are fictional. Run emulator checks on a fresh disposable test AVD. Never install development APKs over a clinic’s only copy of its records.
+
+## Milestone 6 installed candidate
+
+Use the disposable Android fixture created by the Milestone 5 `DeviceSecurityTest`. With airplane mode enabled, use an in-place install using the fixture’s existing debug signing key. The optional test assumes that synthetic clinic is already present and checks that the candidate opens it and locks again when backgrounded. Keep all of these commands off production devices.
+
+```sh
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleEvaluation
+adb install -r -t app/build/outputs/apk/debug/app-debug.apk
+adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+runner=com.datazone.tooth.debug.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am instrument -w -e class 'com.datazone.tooth.DeviceSecurityTest#installedCandidateRetainsFictionalClinic' -e verifyCandidate yes "$runner"
+```
+
+Build the evaluation APK to test an independent clean install. Inspect the verification report for the distinction between device instrumentation, host Room and Robolectric results, and physical-device acceptance. [Milestone 6 report](../MILESTONE_6_REPORT.md)
 
 ## Automated checks
 

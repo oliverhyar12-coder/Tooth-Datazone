@@ -13,7 +13,7 @@ import re, struct, sys, zipfile
 aapt, apk = sys.argv[1:]
 version = dict(line.split('=', 1) for line in Path('version.properties').read_text().splitlines() if '=' in line)
 code, name = version['versionCode'], version['versionName']
-if not re.fullmatch(r'[1-9][0-9]*', code) or not re.fullmatch(r'\d+\.\d+\.\d+', name):
+if not re.fullmatch(r'[1-9][0-9]*', code) or not re.fullmatch(r'\d+\.\d+\.\d+(?:-rc\.[1-9][0-9]*)?', name):
     sys.exit("Invalid version metadata")
 badging = check_output([aapt, 'dump', 'badging', apk], text=True)
 expected = f"package: name='com.datazone.tooth' versionCode='{code}' versionName='{name}'"

@@ -1,5 +1,11 @@
 # Android performance review
 
+## Milestone 6 measurements
+
+The dashboard headline calculations now sum exact minor units without parsing each date or building unused graph intervals and category breakdowns. Date bounds operate on the ISO dates written by the repository. A JDK 17 benchmark compared the previous report path and the new totals-only method on the same 10,000 synthetic subtotals spanning 90 days. The February totals matched. After 120 warm-up operations per path, the median of 31 thread-CPU samples (eight summaries per sample) was **1,371.2 µs → 264.3 µs** per summary. This times the calculation on the host and excludes the database and UI.
+
+A fresh run of `scripts/benchmark-register.py` with 10,000 rows measured **34.0 µs** for the first page, **4.5 µs** for exact ID, **2.184 ms** for a name substring and **37.3 µs** for the last page with a known cursor. These are host SQLite 3.53.1 medians and repeat the existing indexing benchmark. The candidate keeps these query shapes. Frame rate, battery, startup and memory on representative Android hardware still need measurement.
+
 ## Milestone 5 register
 
 `PatientsViewModel` delays a new text search for 140 ms and cancels obsolete subscriptions. Room binds the filter arguments and reads up to 51 summaries. The view displays 50 and tests the extra row for availability of another page. Navigation keeps a cursor of the last visible sort key and integer ID per visited page. Changing criteria resets the cursor history. An archived or modified record may move when data changes. The list reflects live data and the selected profile still observes its own ID.
@@ -56,7 +62,7 @@ The comparison isolates specific index lookups. The production ledger additional
 
 ## Implementation and trade-offs
 
-- **Startup and battery.** The existing authentication gate delays opening SQLCipher until unlock. Dashboard flows run with lifecycle-aware subscribers. The minute clock stops when unobserved. Recurrence is computed on demand and posted by confirmation. There is no alarm, polling job, network synchronization or always-running service.
+- **Startup and battery.** The existing authentication gate delays opening SQLCipher until unlock. Dashboard flows run with lifecycle-aware subscribers. The minute clock stops when unobserved. Recurrence is computed on demand and posted by confirmation. Optional reminders use a single local alarm. Backup checks run only within an unlocked clinic session. There is no network synchronization or always-running service.
 - **Rendering.** Compose draws charts with Canvas using up to twelve time intervals and localized animation state. Amounts stay exact until coordinate conversion. Cards layer translucent colors directly. Supporting hardware can blur behind a dialog through Android’s cross-window API. The radius is capped at 48 px. Low-memory devices, power saving, disabled animations and unavailable blur support select a tinted fallback. This avoids copying or filtering the entire screen per card.
 - **Data access.** Indexes support scoped ledger and patient lookups, invoice payments, recurring series and calendar time windows. Cash totals aggregate by date and category before chart processing off the main thread. The ledger lazily composes 40-row increments. Patient queries use 50-row increments. Searching free text within a currency still scans matching rows. A very large patient history or all-time report can need substantial memory.
 - **Images and export.** Receipt images are sampled before decoding, compressed with a 700,000-byte limit and fetched separately from metadata. Backups authenticate a row at a time. Documents and reports use background dispatchers. A long export holds a database snapshot and can delay writers. PDF statements materialize rows for the selected period. Narrow the dates for large clinics.

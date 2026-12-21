@@ -72,6 +72,25 @@ class FinanceTest {
         assertEquals(1050L, repo.statement(Tender.USD, Period.WEEK.range(day)).report.totals.income)
     }
 
+    @Test fun repeatedPartialPaymentRequiresADistinctReference() = runBlocking {
+        val id = repo.save(invoice)
+        val payment = invoice.copy(kind = EntryKind.INCOME, invoiceId = id, amount = 250)
+        val results = List(2) { async { runCatching { repo.save(payment) } } }.awaitAll()
+        val recorded = results.single { it.isSuccess }.getOrThrow()
+        assertTrue(results.single { it.isFailure }.exceptionOrNull()!!.message!!.contains("Payment #$recorded"))
+        assertEquals(800L, repo.row(id)!!.remaining)
+        repo.save(payment.copy(description = "Sample receipt 2"))
+        assertEquals(550L, repo.row(id)!!.remaining)
+        assertEquals(500L, repo.statement(Tender.USD, Period.DAY.range(day)).report.totals.income)
+    }
+
+    @Test fun duplicateExpenseCategoryUsesConsistentFeedback() = runBlocking {
+        repo.category("Fixture insurance")
+        val duplicate = runCatching { repo.category("FIXTURE INSURANCE") }.exceptionOrNull()
+        assertEquals("This category already exists.", duplicate?.message)
+        assertEquals(1, repo.categories.first().count { it.equals("Fixture insurance", ignoreCase = true) })
+    }
+
     @Test fun recurringChargesAnchorToMonthEndAndCannotDoublePost() = runBlocking {
         repo.save(expense.copy(cadence = Cadence.MONTHLY))
         val series = repo.recurring(Tender.USD).first().single()
@@ -113,6 +132,43 @@ class FinanceTest {
             assertEquals(1000L, target.debts(Tender.USD).first().single().due)
             assertArrayEquals(byteArrayOf(3, 4, 5), target.image(1))
             assertTrue(runCatching { target.backup.restore(password, bytes.inputStream()) }.isFailure)
+        }
+    }
+
+    @Test fun authenticatedBackupWithInvalidPaymentRollsBackRestore() = runBlocking {
+        val id = repo.save(invoice)
+        // Simulate an inconsistent legacy snapshot without going through the current write validation.
+        db.finance().insert(invoice.copy(kind = EntryKind.INCOME, invoiceId = id, amount = 200,
+            date = day.minusDays(1).toString()))
+        val password = java.util.UUID.randomUUID().toString()
+        val output = ByteArrayOutputStream()
+        val digest = repo.backup.export(password, output)
+        val bytes = output.toByteArray()
+        database().useDatabase { target ->
+            LocalClinicRepository(target).initialize(Clinic("Recovery Test", "Test Dentist", "2025550100", "Example Road"))
+            val recovery = FinanceRepository(target)
+            assertEquals(digest, recovery.backup.verify(password, bytes.inputStream()).digest)
+            assertTrue(runCatching { recovery.backup.restore(password, bytes.inputStream()) }.isFailure)
+            assertEquals(0L, target.patients().count().first())
+            assertTrue(recovery.statement(Tender.USD, Period.YEAR.range(day)).rows.isEmpty())
+            assertTrue(recovery.backup.history(10).first().isEmpty())
+        }
+    }
+
+    @Test fun restoreKeepsArchivedPaymentHistoryAfterInvoiceCategoryCorrection() = runBlocking {
+        val id = repo.save(invoice, 100)
+        val payment = repo.statement(Tender.USD, Period.DAY.range(day)).rows.single { it.entry.invoiceId == id }.entry
+        repo.archive(payment)
+        repo.save(repo.row(id)!!.entry.copy(category = "Filling"))
+        val password = java.util.UUID.randomUUID().toString()
+        val output = ByteArrayOutputStream()
+        repo.backup.export(password, output)
+        database().useDatabase { target ->
+            val recovery = FinanceRepository(target)
+            recovery.backup.restore(password, output.toByteArray().inputStream())
+            assertEquals("Filling", recovery.row(id)!!.entry.category)
+            assertTrue(recovery.row(payment.id)!!.entry.archived)
+            assertEquals(1050L, recovery.row(id)!!.remaining)
         }
     }
 

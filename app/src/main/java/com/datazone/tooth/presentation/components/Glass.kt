@@ -37,9 +37,14 @@ val coral: Color @Composable get() = if (darkGlass) Color(0xFFFFA198) else Color
 
 @Composable
 fun PremiumBackground(content: @Composable () -> Unit) {
-    val stops = if (darkGlass) listOf(Color(0xFF07192C), Color(0xFF0E3044), Color(0xFF101D36))
-        else listOf(Color(0xFFD7EBFA), Color(0xFFECF5FA), Color(0xFFD5F4EE))
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(stops))) { content() }
+    val dark = darkGlass
+    val backdrop = remember(dark) {
+        Brush.linearGradient(
+            if (dark) listOf(Color(0xFF07192C), Color(0xFF0E3044), Color(0xFF101D36))
+            else listOf(Color(0xFFD7EBFA), Color(0xFFECF5FA), Color(0xFFD5F4EE)),
+        )
+    }
+    Box(Modifier.fillMaxSize().background(backdrop)) { content() }
 }
 
 @Composable
@@ -51,13 +56,24 @@ fun GlassCard(
     val shape = MaterialTheme.shapes.large
     val tint = colors.surface
     val highlight = if (darkGlass) .19f else .94f
+    val outline = colors.outlineVariant
+    val border = remember(highlight, outline) {
+        BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = highlight), outline.copy(.6f))))
+    }
+    val fill = remember(tint) {
+        // The two previous fills used the same tint, so their alpha can be combined.
+        val base = tint.copy(alpha = .62f)
+        Brush.linearGradient(listOf(tint.copy(.8f).compositeOver(base), tint.copy(.22f).compositeOver(base)))
+    }
     Surface(
-        modifier.fillMaxWidth(), shape = shape, color = tint.copy(alpha = .62f),
-        contentColor = colors.onSurface, shadowElevation = Glass.lift,
-        border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = highlight), colors.outlineVariant.copy(.6f)))),
+        modifier.fillMaxWidth(), shape = shape, color = Color.Transparent,
+        contentColor = colors.onSurface, shadowElevation = Glass.lift, border = border,
     ) {
-        Column(Modifier.background(Brush.linearGradient(listOf(tint.copy(.8f), tint.copy(.22f))))
-            .padding(padding), verticalArrangement = Arrangement.spacedBy(Glass.gap), content = content)
+        Column(
+            Modifier.background(fill).padding(padding),
+            verticalArrangement = Arrangement.spacedBy(Glass.gap),
+            content = content,
+        )
     }
 }
 

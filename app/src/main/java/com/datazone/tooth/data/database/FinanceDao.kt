@@ -30,6 +30,8 @@ interface FinanceDao {
     @Query("SELECT name FROM expense_categories ORDER BY name COLLATE NOCASE")
     fun categories(): Flow<List<String>>
     @Insert suspend fun addCategory(value: ExpenseCategory)
+    @Query("SELECT EXISTS(SELECT 1 FROM expense_categories WHERE `key`=:key)")
+    suspend fun categoryKeyExists(key: String): Boolean
     @Query("SELECT EXISTS(SELECT 1 FROM expense_categories WHERE name=:name)")
     suspend fun knownCategory(name: String): Boolean
 
@@ -41,6 +43,14 @@ interface FinanceDao {
     suspend fun receipt(id: Long): ByteArray
     @Query("SELECT * FROM entry_history WHERE item_id=:id ORDER BY item_revision DESC")
     fun history(id: Long): Flow<List<EntryVersion>>
+
+    @Query("""
+        SELECT id FROM entries
+        WHERE invoiceId=:invoice AND archived=0 AND kind='INCOME'
+          AND amount=:amount AND date=:date AND method=:method AND description=:description
+        ORDER BY id DESC LIMIT 1
+    """)
+    suspend fun matchingPayment(invoice: Long, amount: Long, date: String, method: Method, description: String): Long?
 
     @Query(LEDGER + "WHERE e.id=:id")
     suspend fun row(id: Long): LedgerRow?
