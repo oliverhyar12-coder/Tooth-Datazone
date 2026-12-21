@@ -25,6 +25,7 @@ import com.datazone.tooth.domain.Clinic
 import java.time.LocalDate
 import com.datazone.tooth.domain.PatientInfo
 import com.datazone.tooth.domain.Preferences
+import com.datazone.tooth.domain.SortOrder
 import com.datazone.tooth.domain.ThemeMode
 import com.datazone.tooth.presentation.auth.Gate
 import com.datazone.tooth.presentation.auth.SessionViewModel
@@ -86,7 +87,11 @@ class LayoutTest {
                 email = "casey@example.org", allergies = "Sample allergy"))
             repo
         }
-        val session = SessionViewModel(gateway, PatientSortStore(context))
+        // The preferences delegate survives across tests in a Robolectric sandbox.
+        // Each new fictional clinic starts with its own known register order.
+        val sort = PatientSortStore(context)
+        runBlocking { sort.write(SortOrder.NEWEST) }
+        val session = SessionViewModel(gateway, sort)
         val open = Gate.Open(patients, clinic, Preferences(mode), false, LocalDentalRepository(database),
             com.datazone.tooth.data.repository.FinanceRepository(database))
         ui.setContent {
@@ -553,15 +558,25 @@ class LayoutTest {
             }
         }
         ui.onNodeWithText("Patients").performClick()
-        awaitText(searchLabel)
-        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Next patients"))
-        ui.onNodeWithText("Next patients").performClick()
-        awaitText("Previous patients")
+        // The header appears before Room emits results. Wait for the register itself to
+        // contain a row, since the outgoing dashboard can show the same recent patient.
+        fun openSecondPage() {
+            val populated = hasScrollToIndexAction() and hasAnyDescendant(hasText(searchLabel)) and
+                hasAnyDescendant(hasText("Synthetic 53"))
+            ui.waitUntil(15_000) { ui.onAllNodes(populated).fetchSemanticsNodes().size == 1 }
+            ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Next patients"))
+            ui.onNodeWithText("Next patients").performClick()
+            awaitText("Previous patients")
+            awaitText("Synthetic 3")
+        }
+        openSecondPage()
         ui.onNodeWithText("Previous patients").performClick()
-        ui.waitForIdle()
-        ui.onNodeWithText(searchLabel).performTextInput("TD-000001")
-        awaitText("Casey Sample")
+        openSecondPage()
+        // The newest patient's ID is before the current cursor. Searching must reset it.
+        ui.onNodeWithText(searchLabel).performTextInput("TD-000055")
+        awaitText("Synthetic 53")
         ui.onNodeWithText("Previous patients").assertDoesNotExist()
+        ui.onNodeWithText("Synthetic 3").assertDoesNotExist()
     }
 
     @Test @Config(qualifiers = "w1024dp-h700dp-land-mdpi")
