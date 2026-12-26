@@ -28,7 +28,7 @@ import com.datazone.tooth.presentation.components.colors
 import com.datazone.tooth.presentation.components.PremiumBackground
 import com.datazone.tooth.presentation.navigation.Workspace
 import com.datazone.tooth.presentation.finance.DocumentHost
-import com.datazone.tooth.presentation.theme.Navy
+import com.datazone.tooth.presentation.theme.BrandInk
 import com.datazone.tooth.presentation.theme.ToothTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.crypto.Cipher
@@ -120,7 +120,7 @@ fun ToothApp(session: SessionViewModel, available: Boolean, biometric: () -> Uni
     val open = gate as? Gate.Open
     ToothTheme(open?.preferences?.theme ?: ThemeMode.SYSTEM) {
         Surface(
-            Modifier.fillMaxSize().background(Navy).safeDrawingPadding().imePadding(),
+            Modifier.fillMaxSize().background(BrandInk).safeDrawingPadding().imePadding(),
             color = colors.background,
         ) {
             when {

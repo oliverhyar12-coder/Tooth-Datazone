@@ -17,6 +17,8 @@ internal object ClinicLayout {
     val splitRegisterBreakpoint = 760.dp
     val chartWorkspaceBreakpoint = 900.dp
     val phoneInset = 16.dp
+    val compactPhoneInset = 12.dp
+    val compactPhoneBreakpoint = 360.dp
     val tabletInset = 24.dp
     val sectionGap = 18.dp
     val controlHeight = 48.dp
@@ -28,10 +30,10 @@ internal enum class MetricTint(
     val nightBackground: Color,
     val nightInk: Color,
 ) {
-    TEAL(Color(0xFFE0F2EF), Color(0xFF075D54), Color(0xFF153C3B), Color(0xFFA4E5DA)),
-    BLUE(Color(0xFFE8EEFA), Color(0xFF305287), Color(0xFF25344C), Color(0xFFBED4FF)),
-    ORCHID(Color(0xFFF0EAF7), Color(0xFF624477), Color(0xFF392D46), Color(0xFFE0C6F7)),
-    AMBER(Color(0xFFF8EFE0), Color(0xFF745219), Color(0xFF433523), Color(0xFFF9D698));
+    GOLD(Color(0xFFF5E4BF), Color(0xFF634408), Color(0xFF4A3920), Color(0xFFF3D596)),
+    LINEN(Color(0xFFF0E8DA), Color(0xFF5D4E3B), Color(0xFF3B332B), Color(0xFFEADAC4)),
+    OLIVE(Color(0xFFE9EDDC), Color(0xFF485528), Color(0xFF303824), Color(0xFFDAE4BA)),
+    CLAY(Color(0xFFF4E6DC), Color(0xFF704A36), Color(0xFF423129), Color(0xFFF4D1BC));
 
     val background: Color
         @Composable get() = if (MaterialTheme.colorScheme.background.luminance() < .25f) nightBackground else dayBackground

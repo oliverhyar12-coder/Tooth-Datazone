@@ -52,80 +52,85 @@ fun Settings(
     val prefs = state.preferences
     ScrollPage {
         GlassTopBar("Settings", "Manage this clinic and device")
-        Panel {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Clinic information", Modifier.weight(1f), style = type.titleLarge)
-                TextButton(editClinic) {
-                    Glyph(R.drawable.ic_pencil, 18.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Edit")
+        Split({
+            Column(verticalArrangement = Arrangement.spacedBy(Glass.gap)) {
+                Panel {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Clinic information", Modifier.weight(1f), style = type.titleLarge)
+                        TextButton(editClinic) {
+                            Glyph(R.drawable.ic_pencil, 18.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Edit")
+                        }
+                    }
+                    Paired(
+                        { LabeledValue("Clinic name", profile.name, R.drawable.ic_building_2) },
+                        { LabeledValue("Dentist", profile.dentist, R.drawable.ic_user_round) },
+                    )
+                    LabeledValue("Phone", profile.phone, R.drawable.ic_phone)
+                    LabeledValue("Address", profile.address, R.drawable.ic_map_pin)
                 }
-            }
-            Paired(
-                { LabeledValue("Clinic name", profile.name, R.drawable.ic_building_2) },
-                { LabeledValue("Dentist", profile.dentist, R.drawable.ic_user_round) },
-            )
-            LabeledValue("Phone", profile.phone, R.drawable.ic_phone)
-            LabeledValue("Address", profile.address, R.drawable.ic_map_pin)
-        }
-        Panel {
-            Text("Appearance", style = type.titleLarge)
-            Text("Clinic theme", color = colors.onSurfaceVariant, style = type.bodyMedium)
-            Options(
-                prefs.theme, ThemeMode.entries, ThemeMode::label,
-                { preferences(prefs.copy(theme = it)) },
-                icon = when (prefs.theme) {
-                    ThemeMode.SYSTEM -> R.drawable.ic_monitor_smartphone
-                    ThemeMode.LIGHT -> R.drawable.ic_sun
-                    ThemeMode.DARK -> R.drawable.ic_moon
-                },
-            )
-        }
-        Panel {
-            Text("Security", style = type.titleLarge)
-            Text(
-                "The clinic locks when you leave the app or after this much inactivity.",
-                style = type.bodyMedium, color = colors.onSurfaceVariant,
-            )
-            Options(
-                prefs.timeoutMinutes, Preferences.timeouts, { if (it == 1) "1 minute" else "$it minutes" },
-                { preferences(prefs.copy(timeoutMinutes = it)) }, icon = R.drawable.ic_timer,
-            )
-            HorizontalDivider()
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Glyph(R.drawable.ic_fingerprint, tint = colors.primary)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Biometric unlock", style = type.titleMedium)
-                    Text(
-                        if (available) "Any strong biometric enrolled on this device can unlock the clinic."
-                        else "A supported, enrolled strong biometric is required.",
-                        style = type.bodySmall, color = colors.onSurfaceVariant,
+                Panel {
+                    Text("Appearance", style = type.titleLarge)
+                    Text("Clinic theme", color = colors.onSurfaceVariant, style = type.bodyMedium)
+                    Options(
+                        prefs.theme, ThemeMode.entries, ThemeMode::label,
+                        { preferences(prefs.copy(theme = it)) },
+                        icon = when (prefs.theme) {
+                            ThemeMode.SYSTEM -> R.drawable.ic_monitor_smartphone
+                            ThemeMode.LIGHT -> R.drawable.ic_sun
+                            ThemeMode.DARK -> R.drawable.ic_moon
+                        },
                     )
                 }
-                Switch(
-                    checked = state.biometric, onCheckedChange = { biometric() },
-                    enabled = !busy && state.hasPin && (state.biometric || available),
-                    modifier = Modifier.semantics { contentDescription = "Biometric unlock" },
-                )
             }
-            HorizontalDivider()
-            if (state.biometric && (available || !state.hasPin)) {
-                TextButton({ pinDialog = true }, Modifier.fillMaxWidth()) {
-                    Text(if (state.hasPin) "Remove PIN" else "Set clinic PIN")
+        }, {
+            Panel {
+                Text("Security", style = type.titleLarge)
+                Text(
+                    "The clinic locks when you leave the app or after this much inactivity.",
+                    style = type.bodyMedium, color = colors.onSurfaceVariant,
+                )
+                Options(
+                    prefs.timeoutMinutes, Preferences.timeouts, { if (it == 1) "1 minute" else "$it minutes" },
+                    { preferences(prefs.copy(timeoutMinutes = it)) }, icon = R.drawable.ic_timer,
+                )
+                HorizontalDivider()
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Glyph(R.drawable.ic_fingerprint, tint = colors.primary)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Biometric unlock", style = type.titleMedium)
+                        Text(
+                            if (available) "Any strong biometric enrolled on this device can unlock the clinic."
+                            else "A supported, enrolled strong biometric is required.",
+                            style = type.bodySmall, color = colors.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = state.biometric, onCheckedChange = { biometric() },
+                        enabled = !busy && state.hasPin && (state.biometric || available),
+                        modifier = Modifier.semantics { contentDescription = "Biometric unlock" },
+                    )
+                }
+                HorizontalDivider()
+                if (state.biometric && (available || !state.hasPin)) {
+                    TextButton({ pinDialog = true }, Modifier.fillMaxWidth()) {
+                        Text(if (state.hasPin) "Remove PIN" else "Set clinic PIN")
+                    }
+                }
+                if (state.hasPin) TextButton(changePin, Modifier.fillMaxWidth()) {
+                    Glyph(R.drawable.ic_key_round)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Change PIN", Modifier.weight(1f))
+                    Glyph(R.drawable.ic_chevron_right)
+                }
+                OutlinedButton(lock, Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = MaterialTheme.shapes.medium) {
+                    Glyph(R.drawable.ic_lock_keyhole)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Lock clinic")
                 }
             }
-            if (state.hasPin) TextButton(changePin, Modifier.fillMaxWidth()) {
-                Glyph(R.drawable.ic_key_round)
-                Spacer(Modifier.width(12.dp))
-                Text("Change PIN", Modifier.weight(1f))
-                Glyph(R.drawable.ic_chevron_right)
-            }
-            OutlinedButton(lock, Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = MaterialTheme.shapes.medium) {
-                Glyph(R.drawable.ic_lock_keyhole)
-                Spacer(Modifier.width(8.dp))
-                Text("Lock clinic")
-            }
-        }
+        })
         GlassCard {
             Text("Finance and recovery", style = type.titleLarge)
             Text("Display currency", style = type.labelLarge)

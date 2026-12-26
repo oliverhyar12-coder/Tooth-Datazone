@@ -10,6 +10,7 @@ import androidx.core.view.drawToBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.datazone.tooth.core.security.CredentialVault
@@ -39,6 +40,7 @@ import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -111,6 +113,30 @@ class LayoutTest {
             ui.onNodeWithText("3").assertIsDisplayed()
             ui.onAllNodesWithText("4").onFirst().assertIsDisplayed()
         } else ui.onAllNodesWithText("1").assertCountEquals(3)
+    }
+
+    @Test @Config(qualifiers = "w1680dp-h1050dp-land-mdpi")
+    fun wideTabletUsesTheFullDashboardWorkspace() {
+        workspace(ThemeMode.LIGHT, more = true)
+        val dashboard = ui.onNodeWithTag("clinic-page-content").getUnclippedBoundsInRoot()
+        assertTrue("Dashboard should use the space beside the sidebar", (dashboard.right - dashboard.left) > 1370.dp)
+        snapshot("gold-wide-tablet")
+    }
+
+    @Test @Config(qualifiers = "w320dp-h760dp-port-mdpi")
+    fun smallPhoneShowsTheEntireCalendarWeek() {
+        workspace(ThemeMode.DARK)
+        ui.onNodeWithText("Schedule").performClick()
+        awaitText("New appointment")
+        ui.onNodeWithText("Month").performClick()
+        awaitText("Mo")
+        ui.onNodeWithText("Mo").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Su").assertIsDisplayed()
+        val monday = ui.onNodeWithText("Mo").getUnclippedBoundsInRoot()
+        val sunday = ui.onNodeWithText("Su").getUnclippedBoundsInRoot()
+        val page = ui.onNodeWithTag("clinic-page-content").getUnclippedBoundsInRoot()
+        assertTrue(monday.left >= page.left && sunday.right <= page.right)
+        snapshot("gold-small-phone")
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")

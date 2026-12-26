@@ -1,5 +1,11 @@
 # Tooth Data Zone change log
 
+## 1.0.0-rc.3 · Gold theme and adaptive layout
+
+- Use gold, ivory and charcoal across both theme modes while retaining dedicated clinical and financial status colors.
+- Fill the main tablet workspace, split settings into columns when space permits and show the entire calendar week on narrow phones.
+- Keep the clinic database and the debug and evaluation package identities compatible with the previous candidate.
+
 ## 1.0.0-rc.2 · Milestone 7
 
 - Refresh the shared Compose theme, form controls and surfaces from an original Tooth Data Zone design guided by the Figma light and dark previews.

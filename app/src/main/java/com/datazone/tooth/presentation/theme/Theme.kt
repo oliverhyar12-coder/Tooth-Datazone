@@ -14,35 +14,39 @@ import androidx.compose.ui.unit.sp
 import com.datazone.tooth.R
 import com.datazone.tooth.domain.ThemeMode
 
-val Navy = Color(0xFF091F36)
-val Sea = Color(0xFF63E3CF)
-val Mist = Color(0xFFBAD0DE)
+val BrandInk = Color(0xFF28231E)
+val BrandGold = Color(0xFFE7BE70)
+val BrandMuted = Color(0xFFE1D6C4)
+val BrandBrown = Color(0xFF51402B)
 
 private val Day = lightColorScheme(
-    primary = Color(0xFF07665C), onPrimary = Color.White,
-    primaryContainer = Color(0xFFD9F1EB), onPrimaryContainer = Color(0xFF104F46),
-    secondary = Color(0xFF3C587A), secondaryContainer = Color(0xFFE8EDF6),
-    onSecondaryContainer = Navy,
-    surface = Color.White, onSurface = Navy, background = Color(0xFFF3F5F7), onBackground = Navy,
-    surfaceVariant = Color(0xFFEAF0F4), onSurfaceVariant = Color(0xFF485C6A),
-    surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFF8FAFC),
-    surfaceContainerLow = Color.White, surfaceContainerLowest = Color.White,
-    surfaceContainerHighest = Color(0xFFE4EAF0),
-    outlineVariant = Color(0xFFD8E1E8), outline = Color(0xFF657C8A),
-    error = Color(0xFFAD3038),
+    primary = Color(0xFF76520F), onPrimary = Color.White,
+    primaryContainer = Color(0xFFF5E4BF), onPrimaryContainer = Color(0xFF503604),
+    secondary = Color(0xFF675B4A), secondaryContainer = Color(0xFFEDE3D3),
+    onSecondaryContainer = BrandInk,
+    surface = Color.White, onSurface = BrandInk, background = Color(0xFFFAF7F1), onBackground = BrandInk,
+    surfaceVariant = Color(0xFFF3EDE2), onSurfaceVariant = Color(0xFF605648),
+    surfaceContainer = Color(0xFFF9F4EB), surfaceContainerHigh = Color(0xFFF6F1E8),
+    surfaceContainerLow = Color(0xFFFCF9F4), surfaceContainerLowest = Color.White,
+    surfaceContainerHighest = Color(0xFFEEE6D9),
+    outlineVariant = Color(0xFFE1D7C6), outline = Color(0xFF80715B),
+    error = Color(0xFFA32D32), onError = Color.White,
+    errorContainer = Color(0xFFFFDCD9), onErrorContainer = Color(0xFF7F1820),
 )
 
 private val Night = darkColorScheme(
-    primary = Sea, onPrimary = Color(0xFF003932),
-    primaryContainer = Color(0xFF123F42), onPrimaryContainer = Color(0xFFA5F4E8),
-    secondary = Mist, secondaryContainer = Color(0xFF21425A), onSecondaryContainer = Color.White,
-    surface = Color(0xFF192837), onSurface = Color(0xFFEAF3F9),
-    background = Color(0xFF111C28), onBackground = Color(0xFFEAF3F9),
-    surfaceVariant = Color(0xFF243646), onSurfaceVariant = Color(0xFFC0D0DC),
-    surfaceContainer = Color(0xFF192837), surfaceContainerHigh = Color(0xFF203142),
-    surfaceContainerLow = Color(0xFF172534), surfaceContainerLowest = Color(0xFF101A24),
-    surfaceContainerHighest = Color(0xFF2B4051),
-    outlineVariant = Color(0xFF35495A), outline = Color(0xFF8DA5B7),
+    primary = BrandGold, onPrimary = Color(0xFF392700),
+    primaryContainer = Color(0xFF4A3920), onPrimaryContainer = Color(0xFFFBE2AD),
+    secondary = BrandMuted, secondaryContainer = Color(0xFF453B30), onSecondaryContainer = Color(0xFFF5EBDA),
+    surface = Color(0xFF29241E), onSurface = Color(0xFFF5EEE3),
+    background = Color(0xFF1C1916), onBackground = Color(0xFFF5EEE3),
+    surfaceVariant = Color(0xFF3C3329), onSurfaceVariant = Color(0xFFDBCCB8),
+    surfaceContainer = Color(0xFF2B251F), surfaceContainerHigh = Color(0xFF342D24),
+    surfaceContainerLow = Color(0xFF221E19), surfaceContainerLowest = Color(0xFF191613),
+    surfaceContainerHighest = Color(0xFF41372B),
+    outlineVariant = Color(0xFF4E4336), outline = Color(0xFFAD9D84),
+    error = Color(0xFFFFB3AE), onError = Color(0xFF66151C),
+    errorContainer = Color(0xFF562126), onErrorContainer = Color(0xFFFFDAD6),
 )
 
 private val Headings = FontFamily(

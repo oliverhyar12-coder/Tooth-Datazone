@@ -214,7 +214,7 @@ private fun GlassSidebar(
 ) {
     Column(
         Modifier.width(if (compact) ClinicLayout.compactNavigationWidth else ClinicLayout.expandedNavigationWidth)
-            .fillMaxHeight().background(Navy)
+            .fillMaxHeight().background(BrandInk)
             .padding(horizontal = if (compact) 6.dp else 14.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -227,15 +227,15 @@ private fun GlassSidebar(
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(color = Color.White.copy(alpha = .14f))
             if (!compact) {
-                Text(clinic, Modifier.fillMaxWidth().padding(14.dp), color = Mist,
+                Text(clinic, Modifier.fillMaxWidth().padding(14.dp), color = BrandMuted,
                     style = type.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             } else Spacer(Modifier.height(10.dp))
             Section.entries.forEach { item ->
                 val active = selected == item
-                val tint by animateColorAsState(if (active) Color.White else Mist, label = "Section color")
+                val tint by animateColorAsState(if (active) Color.White else BrandMuted, label = "Section color")
                 Row(
                     Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-                        .background(if (active) Sea.copy(alpha = .18f) else Color.Transparent)
+                        .background(if (active) BrandGold.copy(alpha = .18f) else Color.Transparent)
                         .selectable(active, role = Role.Tab) { go(item) }
                         .heightIn(min = ClinicLayout.controlHeight).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -247,10 +247,10 @@ private fun GlassSidebar(
             }
         }
         TextButton(lock, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-            Glyph(R.drawable.ic_lock_keyhole, tint = Mist, description = if (compact) "Lock clinic" else null)
+            Glyph(R.drawable.ic_lock_keyhole, tint = BrandMuted, description = if (compact) "Lock clinic" else null)
             if (!compact) {
                 Spacer(Modifier.width(12.dp))
-                Text("Lock clinic", Modifier.weight(1f), color = Mist)
+                Text("Lock clinic", Modifier.weight(1f), color = BrandMuted)
             }
         }
     }

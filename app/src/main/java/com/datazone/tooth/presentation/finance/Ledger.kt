@@ -37,7 +37,7 @@ fun Finance(viewPatient: (Long, Boolean) -> Unit) {
     var tab by remember { mutableStateOf(Tab.ACTIVITY) }
     Live(read = { vm.repo.currency }) { currency ->
         key(currency) {
-            ScrollPage(limit = 1150.dp) {
+            ScrollPage {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Finance", Modifier.weight(1f), style = type.headlineMedium)
                     CurrencyPicker(currency)

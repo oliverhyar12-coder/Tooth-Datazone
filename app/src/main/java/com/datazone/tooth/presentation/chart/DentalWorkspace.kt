@@ -165,7 +165,7 @@ fun DentalWorkspace(vm: DentalViewModel, startNew: Boolean, back: () -> Unit) {
 @Composable
 private fun ChartHeader(state: DentalState, back: () -> Unit, undo: () -> Unit, save: () -> Unit) {
     val patient = state.data?.patient
-    Surface(color = Navy, contentColor = androidx.compose.ui.graphics.Color.White) {
+    Surface(color = BrandInk, contentColor = androidx.compose.ui.graphics.Color.White) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val wide = maxWidth >= 720.dp
             Row(
@@ -177,13 +177,13 @@ private fun ChartHeader(state: DentalState, back: () -> Unit, undo: () -> Unit, 
                 if (wide) {
                     Glyph(R.drawable.tooth, 34.dp, androidx.compose.ui.graphics.Color.Unspecified)
                     Text("Dental chart", style = type.titleLarge)
-                    VerticalDivider(Modifier.height(34.dp).padding(horizontal = 7.dp), color = Mist.copy(alpha = .4f))
+                    VerticalDivider(Modifier.height(34.dp).padding(horizontal = 7.dp), color = BrandMuted.copy(alpha = .4f))
                 }
                 Column(Modifier.weight(1f)) {
                     Text(patient?.info?.name ?: "Dental chart", style = type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (patient != null) Text(
                         patientNumber(patient.id) + if (wide) "   ·   Born " + patient.info.birthDate.displayDate() else "",
-                        style = type.bodySmall, color = Mist,
+                        style = type.bodySmall, color = BrandMuted,
                     )
                 }
                 val status = when {
@@ -194,14 +194,14 @@ private fun ChartHeader(state: DentalState, back: () -> Unit, undo: () -> Unit, 
                     state.chart != null -> if (wide) "Saved on device" else "Saved"
                     else -> ""
                 }
-                Text(status, color = Sea, style = type.labelMedium)
+                Text(status, color = BrandGold, style = type.labelMedium)
                 if (state.steps.isNotEmpty()) IconButton(undo, enabled = !state.busy) {
                     Glyph(R.drawable.ic_undo_2, description = "Undo")
                 }
                 if (state.dirty) {
                     Button(save, enabled = state.editable, shape = MaterialTheme.shapes.medium,
                         contentPadding = PaddingValues(horizontal = 12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Sea, contentColor = Navy)) {
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandGold, contentColor = BrandInk)) {
                         if (wide) {
                             Glyph(R.drawable.ic_save, 18.dp)
                             Spacer(Modifier.width(7.dp))

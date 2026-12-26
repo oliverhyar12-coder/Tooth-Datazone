@@ -29,7 +29,7 @@ fun Schedule() {
     var mode by remember { mutableStateOf(CalendarMode.DAY) }
     var calendar by remember { mutableStateOf(false) }
     var limit by remember { mutableIntStateOf(12) }
-    ScrollPage(limit = 1150.dp) {
+    ScrollPage {
         GlassTopBar("Schedule", "Clinic time")
         GlassButton("New appointment", { vm.show(Sheet.Book(day)) }, icon = R.drawable.ic_calendar_plus)
         val daily: @Composable () -> Unit = {
@@ -128,37 +128,34 @@ private fun CalendarGrid(
     val lead = range.start.dayOfWeek.value - 1
     val size = range.endInclusive.toEpochDay() - range.start.toEpochDay() + 1
     val rows = ((size + lead + 6) / 7).toInt()
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val width = maxOf(maxWidth, 336.dp)
-        Column(Modifier.horizontalScroll(rememberScrollState()).width(width)) {
-            Row {
-                listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su").forEach { label ->
-                    Box(Modifier.weight(1f).heightIn(min = 32.dp), Alignment.Center) {
-                        Text(label, style = type.labelMedium, color = colors.onSurfaceVariant)
-                    }
+    Column(Modifier.fillMaxWidth()) {
+        Row {
+            listOf("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su").forEach { label ->
+                Box(Modifier.weight(1f).heightIn(min = 32.dp), Alignment.Center) {
+                    Text(label, style = type.labelMedium, color = colors.onSurfaceVariant)
                 }
             }
-            repeat(rows) { week ->
-                Row {
-                    repeat(7) { pos ->
-                        val date = range.start.plusDays((week * 7 + pos - lead).toLong())
-                        if (date !in range) Spacer(Modifier.weight(1f)) else {
-                            val active = selected == date
-                            val total = counts[date.toString()] ?: 0
-                            val tone = when {
-                                active -> colors.primary
-                                date == today -> colors.primaryContainer
-                                else -> androidx.compose.ui.graphics.Color.Transparent
-                            }
-                            val ink = if (active) colors.onPrimary else colors.onSurface
-                            Column(Modifier.weight(1f).clip(MaterialTheme.shapes.medium).background(tone)
-                                .semantics { contentDescription = date.display() + " · $total appointments" }
-                                .selectable(active, role = Role.Button) { select(date) }.heightIn(min = 52.dp),
-                                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(date.dayOfMonth.toString(), style = type.titleSmall, color = ink)
-                                Text(if (total > 0) "• $total" else " ", style = type.labelSmall,
-                                    color = if (active) ink else colors.primary)
-                            }
+        }
+        repeat(rows) { week ->
+            Row {
+                repeat(7) { pos ->
+                    val date = range.start.plusDays((week * 7 + pos - lead).toLong())
+                    if (date !in range) Spacer(Modifier.weight(1f)) else {
+                        val active = selected == date
+                        val total = counts[date.toString()] ?: 0
+                        val tone = when {
+                            active -> colors.primary
+                            date == today -> colors.primaryContainer
+                            else -> androidx.compose.ui.graphics.Color.Transparent
+                        }
+                        val ink = if (active) colors.onPrimary else colors.onSurface
+                        Column(Modifier.weight(1f).clip(MaterialTheme.shapes.medium).background(tone)
+                            .semantics { contentDescription = date.display() + " · $total appointments" }
+                            .selectable(active, role = Role.Button) { select(date) }.heightIn(min = 52.dp),
+                            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(date.dayOfMonth.toString(), style = type.titleSmall, color = ink)
+                            Text(if (total > 0) "• $total" else " ", style = type.labelSmall,
+                                color = if (active) ink else colors.primary)
                         }
                     }
                 }

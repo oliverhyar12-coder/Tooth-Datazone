@@ -26,16 +26,17 @@ import com.datazone.tooth.domain.Clinic
 import com.datazone.tooth.domain.errors
 import com.datazone.tooth.domain.pinError
 import com.datazone.tooth.presentation.components.*
-import com.datazone.tooth.presentation.theme.Mist
-import com.datazone.tooth.presentation.theme.Navy
-import com.datazone.tooth.presentation.theme.Sea
+import com.datazone.tooth.presentation.theme.BrandMuted
+import com.datazone.tooth.presentation.theme.BrandInk
+import com.datazone.tooth.presentation.theme.BrandBrown
+import com.datazone.tooth.presentation.theme.BrandGold
 import kotlinx.coroutines.delay
 
 @Composable
 fun Splash() {
     val reveal = remember { Animatable(0f) }
     LaunchedEffect(Unit) { reveal.animateTo(1f, tween(520)) }
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Navy, Color(0xFF075668)))), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(BrandInk, BrandBrown))), contentAlignment = Alignment.Center) {
         Column(
             Modifier.graphicsLayer {
                 alpha = reveal.value
@@ -49,18 +50,18 @@ fun Splash() {
         }
         Text(
             "Developed by Data Zone", Modifier.align(Alignment.BottomCenter).padding(34.dp),
-            color = Mist, style = type.bodyMedium,
+            color = BrandMuted, style = type.bodyMedium,
         )
     }
 }
 
 @Composable
 private fun WelcomePanel(setup: Boolean) {
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Navy, Color(0xFF075668))))) {
+    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(BrandInk, BrandBrown)))) {
         Canvas(Modifier.fillMaxSize().clipToBounds()) {
             val center = Offset(size.width * 1.12f, size.height * .06f)
             repeat(7) {
-                drawCircle(Sea.copy(alpha = .10f), size.width * (.40f + it * .055f), center, style = Stroke(1.dp.toPx()))
+                drawCircle(BrandGold.copy(alpha = .10f), size.width * (.40f + it * .055f), center, style = Stroke(1.dp.toPx()))
             }
         }
         Column(
@@ -72,10 +73,10 @@ private fun WelcomePanel(setup: Boolean) {
             Text(
                 if (setup) "Set up your private clinic workspace on this device."
                 else "Your clinic records stay on this device.",
-                style = type.bodyLarge, color = Mist,
+                style = type.bodyLarge, color = BrandMuted,
             )
-            OfflineBadge(onNavy = true)
-            Text("Developed by Data Zone", style = type.labelMedium, color = Mist)
+            OfflineBadge(onBrandInk = true)
+            Text("Developed by Data Zone", style = type.labelMedium, color = BrandMuted)
         }
     }
 }
@@ -103,7 +104,7 @@ fun Welcome(
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     if (!wide) {
-                        Surface(shape = MaterialTheme.shapes.large, color = Navy) {
+                        Surface(shape = MaterialTheme.shapes.large, color = BrandInk) {
                             Row(
                                 Modifier.fillMaxWidth().padding(20.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,

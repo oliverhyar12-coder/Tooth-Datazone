@@ -2,6 +2,10 @@
 
 The app uses its own native Compose design system. The supplied Figma document presents the Doct web kit as flattened light and dark preview images. Its side navigation, individual category tiles and separation of practice activity informed this milestone. Tooth Data Zone uses its existing branding, type and icons, plus its own clinical layout, status colors and workflows. The UI draws text, icons, charts and controls from structured app data. Figma preview images are reference material only.
 
+## Gold theme and viewport
+
+The light mode pairs ivory with white panels and dark gold controls. Dark mode uses charcoal panels with light gold controls. Finance and odontogram status colors retain their semantic meaning. Main workspaces fill the safe content area. Settings group into columns on wide windows and retain a single scrollable column on small windows. Editors keep a readable line length and small phones show the full week grid without horizontal scrolling.
+
 ## Tokens and components
 
 - `Theme.kt` defines light and dark Material color schemes, Manrope headings, body and label sizes, and 8, 12, 16 and 22 dp shape roles.

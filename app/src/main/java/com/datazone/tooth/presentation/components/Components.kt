@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -20,8 +21,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.datazone.tooth.R
 import com.datazone.tooth.presentation.theme.ClinicLayout
-import com.datazone.tooth.presentation.theme.Mist
-import com.datazone.tooth.presentation.theme.Sea
+import com.datazone.tooth.presentation.theme.BrandMuted
+import com.datazone.tooth.presentation.theme.BrandGold
 
 val colors: ColorScheme @Composable get() = MaterialTheme.colorScheme
 val type: Typography @Composable get() = MaterialTheme.typography
@@ -50,7 +51,7 @@ fun Brand(compact: Boolean = false) {
         Glyph(R.drawable.tooth, 38.dp, Color.Unspecified, if (compact) "Tooth Data Zone" else null)
         if (!compact) Column {
             Text("Tooth Data Zone", color = Color.White, style = type.titleMedium)
-            Text("by Data Zone", color = Mist, style = type.labelMedium)
+            Text("by Data Zone", color = BrandMuted, style = type.labelMedium)
         }
     }
 }
@@ -77,10 +78,10 @@ fun Panel(
 }
 
 @Composable
-fun OfflineBadge(onNavy: Boolean = false) {
-    val text = if (onNavy) Sea else colors.onPrimaryContainer
+fun OfflineBadge(onBrandInk: Boolean = false) {
+    val text = if (onBrandInk) BrandGold else colors.onPrimaryContainer
     Row(
-        Modifier.background(if (onNavy) Sea.copy(alpha = .09f) else colors.primaryContainer, CircleShape)
+        Modifier.background(if (onBrandInk) BrandGold.copy(alpha = .09f) else colors.primaryContainer, CircleShape)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -106,14 +107,18 @@ fun GlassTopBar(title: String, subtitle: String? = null, back: (() -> Unit)? = n
 @Composable
 fun ScrollPage(
     modifier: Modifier = Modifier,
-    limit: Dp = 940.dp,
+    limit: Dp = Dp.Infinity,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val inset = if (maxWidth < ClinicLayout.navigationBreakpoint) ClinicLayout.phoneInset else ClinicLayout.tabletInset
+        val inset = when {
+            maxWidth < ClinicLayout.compactPhoneBreakpoint -> ClinicLayout.compactPhoneInset
+            maxWidth < ClinicLayout.navigationBreakpoint -> ClinicLayout.phoneInset
+            else -> ClinicLayout.tabletInset
+        }
         Column(
             Modifier.widthIn(max = limit).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(inset),
+                .padding(inset).testTag("clinic-page-content"),
             verticalArrangement = Arrangement.spacedBy(ClinicLayout.sectionGap), content = content,
         )
     }

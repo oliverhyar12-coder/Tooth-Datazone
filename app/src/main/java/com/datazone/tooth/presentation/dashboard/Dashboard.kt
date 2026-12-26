@@ -28,7 +28,7 @@ fun Dashboard(
     val ledger = LocalFinance.current
     val now by ledger.clock.collectAsStateWithLifecycle()
     val today = now.toLocalDate()
-    ScrollPage(limit = 1240.dp) {
+    ScrollPage {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Text("Welcome, ${clinic.dentist}", style = type.headlineMedium)
@@ -123,10 +123,10 @@ private data class RegisterMetric(
 @Composable
 private fun RegisterMetrics(stats: PatientStats, directory: (Boolean) -> Unit) {
     val metrics = listOf(
-        RegisterMetric("Active patients", stats.active, R.drawable.ic_users_round, MetricTint.TEAL, false),
-        RegisterMetric("Total patients", stats.active + stats.archived, R.drawable.ic_book_user, MetricTint.BLUE),
-        RegisterMetric("Added this month", stats.thisMonth, R.drawable.ic_calendar_plus, MetricTint.ORCHID),
-        RegisterMetric("Archived patients", stats.archived, R.drawable.ic_archive, MetricTint.AMBER, true),
+        RegisterMetric("Active patients", stats.active, R.drawable.ic_users_round, MetricTint.GOLD, false),
+        RegisterMetric("Total patients", stats.active + stats.archived, R.drawable.ic_book_user, MetricTint.LINEN),
+        RegisterMetric("Added this month", stats.thisMonth, R.drawable.ic_calendar_plus, MetricTint.OLIVE),
+        RegisterMetric("Archived patients", stats.archived, R.drawable.ic_archive, MetricTint.CLAY, true),
     )
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = when {
