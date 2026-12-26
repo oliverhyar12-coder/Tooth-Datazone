@@ -511,6 +511,10 @@ class LayoutTest {
         }
         workspace(ThemeMode.LIGHT)
         awaitText("Net  $1,750.00")
+        ui.onNodeWithContentDescription("Next chart interval").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Previous chart interval").assertIsEnabled().performClick()
+        awaitText("Full period")
+        awaitText("Net  $1,750.00")
         snapshot("clinic-dashboard")
         ui.onNodeWithText("LBP").performClick()
         ui.waitForIdle()

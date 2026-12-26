@@ -5,6 +5,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,7 +29,7 @@ import kotlinx.coroutines.flow.flow
 @Composable
 fun CurrencyPicker(unit: Tender) {
     val vm = LocalFinance.current
-    Row(Modifier.clip(MaterialTheme.shapes.large).background(colors.surface.copy(.78f)).padding(3.dp)) {
+    Row(Modifier.clip(MaterialTheme.shapes.large).background(colors.surfaceContainerHighest).padding(3.dp).selectableGroup()) {
         Tender.entries.forEach { tender ->
             val active = unit == tender
             Box(
@@ -98,13 +99,13 @@ fun AnimatedChart(report: Report, unit: Tender) {
     val trend = report.trend
     val highest = trend.maxOf { maxOf(it.totals.income, it.totals.expense) }.coerceAtLeast(1)
     var selected by remember(report) { mutableStateOf<Int?>(null) }
-    val animate = remember { Animatable(0f) }
-    LaunchedEffect(report) { animate.animateTo(1f, tween(Glass.motion)) }
-    val formatter = remember { DateTimeFormatter.ofPattern("MMM d") }
     if (report.totals == Totals()) {
         EmptyState("No cash flow yet", "Record income or expenses for this date range.", R.drawable.ic_chart_no_axes_combined)
         return
     }
+    val animate = remember(report.range, unit) { Animatable(0f) }
+    LaunchedEffect(animate) { animate.animateTo(1f, tween(Glass.motion)) }
+    val formatter = remember { DateTimeFormatter.ofPattern("MMM d") }
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Income", style = type.labelLarge, color = income)
         Text("Expenses", style = type.labelLarge, color = expense)
@@ -126,7 +127,7 @@ fun AnimatedChart(report: Report, unit: Tender) {
                 fun bar(center: Float, value: Long, color: Color) {
                     if (value == 0L) return
                     val h = height(value).coerceAtLeast(1.dp.toPx())
-                    drawRoundRect(Brush.verticalGradient(listOf(color, color.copy(.63f))), Offset(center - stroke / 2, size.height - h),
+                    drawRoundRect(color, Offset(center - stroke / 2, size.height - h),
                         androidx.compose.ui.geometry.Size(stroke, h), androidx.compose.ui.geometry.CornerRadius(stroke / 3))
                 }
                 bar(x - stroke * .62f, item.totals.income, income)
@@ -151,7 +152,20 @@ fun AnimatedChart(report: Report, unit: Tender) {
     }
     val segment = selected?.let { trend.getOrNull(it) }
     val amount = segment?.totals ?: report.totals
-    if (segment != null) Text("${segment.range.start.display()} – ${segment.range.end.display()}", style = type.labelMedium)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (segment == null) "Full period" else "${segment.range.start.display()} – ${segment.range.end.display()}",
+            Modifier.weight(1f), style = type.labelMedium,
+        )
+        IconButton(
+            onClick = { selected = selected?.minus(1)?.takeIf { it >= 0 } },
+            enabled = selected != null,
+        ) { Glyph(R.drawable.ic_chevron_left, description = "Previous chart interval") }
+        IconButton(
+            onClick = { selected = ((selected ?: -1) + 1).coerceAtMost(trend.lastIndex) },
+            enabled = selected != trend.lastIndex,
+        ) { Glyph(R.drawable.ic_chevron_right, description = "Next chart interval") }
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("In  " + unit.format(amount.income), color = income, style = type.labelLarge)
         Text("Out  " + unit.format(amount.expense), color = expense, style = type.labelLarge)

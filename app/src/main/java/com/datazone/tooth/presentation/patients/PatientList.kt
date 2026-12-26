@@ -25,6 +25,7 @@ import com.datazone.tooth.R
 import com.datazone.tooth.core.util.displayDate
 import com.datazone.tooth.domain.*
 import com.datazone.tooth.presentation.components.*
+import com.datazone.tooth.presentation.theme.ClinicLayout
 
 @Composable
 fun PatientDirectory(
@@ -34,7 +35,7 @@ fun PatientDirectory(
     val result by vm.results.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val split = maxWidth >= 810.dp
+        val split = maxWidth >= ClinicLayout.splitRegisterBreakpoint
         val listWidth = (maxWidth * .36f).coerceIn(320.dp, 412.dp)
         val selected = selection ?: if (split) (result as? Load.Ready)?.value?.firstOrNull()?.id else null
         BackHandler(!split && selected != null) { vm.select(null) }

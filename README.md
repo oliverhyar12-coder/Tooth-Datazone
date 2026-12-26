@@ -2,9 +2,15 @@
 
 **Native, offline dental clinic management for Android · Developed by Data Zone**
 
-Version 1.0.0-rc.1 supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, tracking SDK, or runtime network dependency.
+Version 1.0.0-rc.2 supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, tracking SDK, or runtime network dependency.
 
 > **Evaluation only. Use fictional records.** Make a passphrase-protected backup in **Settings** and rehearse recovery on a separate empty installation. A lost device, Keystore key or only unlock method can strand records created since the last usable backup. Uninstalling the app or clearing its storage can destroy them. See [Security and privacy](docs/SECURITY.md) before evaluation.
+
+## Milestone 7
+
+- The adaptive Compose workspace uses a docked tablet sidebar, swipeable phone navigation, an adaptive dashboard, dedicated metric tiles and consistent light and dark surfaces across clinical and administrative screens.
+- Financial chart intervals can be selected from the chart or with the interval buttons.
+- See the [design system and responsive layout guide](docs/DESIGN_SYSTEM.md) and the [Milestone 7 report](MILESTONE_7_REPORT.md).
 
 ## Milestone 6
 

@@ -19,6 +19,7 @@ import com.datazone.tooth.core.util.displayDate
 import com.datazone.tooth.domain.chart.*
 import com.datazone.tooth.domain.patientNumber
 import com.datazone.tooth.presentation.components.*
+import com.datazone.tooth.presentation.theme.ClinicLayout
 import com.datazone.tooth.presentation.patients.Load
 import com.datazone.tooth.presentation.theme.*
 
@@ -84,9 +85,10 @@ fun DentalWorkspace(vm: DentalViewModel, startNew: Boolean, back: () -> Unit) {
                 val edit: (FormTarget) -> Unit = { form = it }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val width = maxWidth
-                    if (width >= 900.dp) {
+                    if (width >= ClinicLayout.chartWorkspaceBreakpoint) {
                         Row(Modifier.fillMaxSize()) {
-                            Surface(Modifier.width((width * .175f).coerceIn(192.dp, 248.dp)).fillMaxHeight()) {
+                            Surface(Modifier.width((width * .175f).coerceIn(192.dp, 248.dp)).fillMaxHeight(),
+                                color = colors.surfaceContainerHigh) {
                                 ExamControls(data, ::newExam, ::navigate)
                             }
                             VerticalDivider()

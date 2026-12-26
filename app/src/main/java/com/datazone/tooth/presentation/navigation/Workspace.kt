@@ -3,7 +3,6 @@ package com.datazone.tooth.presentation.navigation
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.layout.*
@@ -191,8 +190,10 @@ private fun AdaptiveScaffold(
     }
     PremiumBackground {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val tablet = maxWidth >= 600.dp || (maxHeight < 450.dp && maxWidth >= 510.dp)
-            val compact = maxWidth < 960.dp || (section == Section.PATIENTS && maxWidth < 1200.dp)
+            val tablet = maxWidth >= ClinicLayout.navigationBreakpoint ||
+                (maxHeight < ClinicLayout.shortWindow && maxWidth >= ClinicLayout.landscapeNavigationBreakpoint)
+            val compact = maxWidth < ClinicLayout.expandedNavigationBreakpoint ||
+                (section == Section.PATIENTS && maxWidth < ClinicLayout.patientExpandedNavigationBreakpoint)
             Row(Modifier.fillMaxSize()) {
                 if (tablet && !editing) GlassSidebar(clinic, compact, section, choose, lock)
                 Scaffold(
@@ -212,9 +213,8 @@ private fun GlassSidebar(
     clinic: String, compact: Boolean, selected: Section, go: (Section) -> Unit, lock: () -> Unit,
 ) {
     Column(
-        Modifier.width(if (compact) 82.dp else 224.dp).fillMaxHeight().padding(start = 8.dp, top = 10.dp, bottom = 10.dp)
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(Brush.linearGradient(listOf(Color(0xFF123750), Navy, Color(0xFF0B3946))))
+        Modifier.width(if (compact) ClinicLayout.compactNavigationWidth else ClinicLayout.expandedNavigationWidth)
+            .fillMaxHeight().background(Navy)
             .padding(horizontal = if (compact) 6.dp else 14.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -232,12 +232,12 @@ private fun GlassSidebar(
             } else Spacer(Modifier.height(10.dp))
             Section.entries.forEach { item ->
                 val active = selected == item
-                val tint by animateColorAsState(if (active) Sea else Mist, label = "Section color")
+                val tint by animateColorAsState(if (active) Color.White else Mist, label = "Section color")
                 Row(
                     Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
                         .background(if (active) Sea.copy(alpha = .18f) else Color.Transparent)
                         .selectable(active, role = Role.Tab) { go(item) }
-                        .heightIn(min = 56.dp).padding(horizontal = 12.dp),
+                        .heightIn(min = ClinicLayout.controlHeight).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = if (compact) Arrangement.Center else Arrangement.spacedBy(14.dp),
                 ) {

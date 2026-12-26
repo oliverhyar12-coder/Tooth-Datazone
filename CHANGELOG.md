@@ -1,5 +1,11 @@
 # Tooth Data Zone change log
 
+## 1.0.0-rc.2 · Milestone 7
+
+- Refresh the shared Compose theme, form controls and surfaces from an original Tooth Data Zone design guided by the Figma light and dark previews.
+- Add adaptive dashboard tiles, a docked tablet sidebar and a shared set of window breakpoints.
+- Add accessible financial chart interval navigation and preserve the swipeable phone navigation.
+
 ## 1.0.0-rc.1 · Milestone 6
 
 - Reject a repeated identical patient payment inside the invoice transaction. Give separate same-day payments distinct receipt references. Treat expense category collisions consistently on SQLite and SQLCipher.

@@ -25,7 +25,6 @@ import com.datazone.tooth.R
 object Glass {
     val gap = 14.dp
     val gutter = 18.dp
-    val lift = 3.dp
     val blur = 18.dp
     const val motion = 220
     const val stiffness = 520f
@@ -37,14 +36,7 @@ val coral: Color @Composable get() = if (darkGlass) Color(0xFFFFA198) else Color
 
 @Composable
 fun PremiumBackground(content: @Composable () -> Unit) {
-    val dark = darkGlass
-    val backdrop = remember(dark) {
-        Brush.linearGradient(
-            if (dark) listOf(Color(0xFF07192C), Color(0xFF0E3044), Color(0xFF101D36))
-            else listOf(Color(0xFFD7EBFA), Color(0xFFECF5FA), Color(0xFFD5F4EE)),
-        )
-    }
-    Box(Modifier.fillMaxSize().background(backdrop)) { content() }
+    Box(Modifier.fillMaxSize().background(colors.background)) { content() }
 }
 
 @Composable
@@ -54,23 +46,12 @@ fun GlassCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = MaterialTheme.shapes.large
-    val tint = colors.surface
-    val highlight = if (darkGlass) .19f else .94f
-    val outline = colors.outlineVariant
-    val border = remember(highlight, outline) {
-        BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = highlight), outline.copy(.6f))))
-    }
-    val fill = remember(tint) {
-        // The two previous fills used the same tint, so their alpha can be combined.
-        val base = tint.copy(alpha = .62f)
-        Brush.linearGradient(listOf(tint.copy(.8f).compositeOver(base), tint.copy(.22f).compositeOver(base)))
-    }
     Surface(
-        modifier.fillMaxWidth(), shape = shape, color = Color.Transparent,
-        contentColor = colors.onSurface, shadowElevation = Glass.lift, border = border,
+        modifier.fillMaxWidth(), shape = shape, color = colors.surface,
+        contentColor = colors.onSurface, border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Column(
-            Modifier.background(fill).padding(padding),
+            Modifier.padding(padding),
             verticalArrangement = Arrangement.spacedBy(Glass.gap),
             content = content,
         )
@@ -106,18 +87,13 @@ fun GlassButton(
     val pressed by source.collectIsPressedAsState()
     val size by animateFloatAsState(if (pressed) .965f else 1f, spring(stiffness = Glass.stiffness), label = "press")
     val shape = MaterialTheme.shapes.medium
-    val gradient = if (darkGlass) listOf(Color(0xFF85F1DD), Color(0xFF5FCFE4))
-        else listOf(Color(0xFF00796F), Color(0xFF005F73))
     Button(
         {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onClick()
         },
-        modifier.graphicsLayer { scaleX = size; scaleY = size }.heightIn(min = 50.dp)
-            .clip(shape).background(Brush.linearGradient(gradient)),
+        modifier.graphicsLayer { scaleX = size; scaleY = size }.heightIn(min = 50.dp),
         enabled = enabled && !busy, shape = shape, interactionSource = source,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent,
-            disabledContainerColor = colors.surfaceVariant, contentColor = colors.onPrimary),
         contentPadding = PaddingValues(horizontal = 15.dp, vertical = 10.dp),
     ) {
         if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
@@ -179,7 +155,7 @@ internal fun GlassDialog(
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(12.dp), contentAlignment = Alignment.Center) {
             Surface(
                 Modifier.widthIn(max = 540.dp).fillMaxWidth(),
-                color = colors.surface.copy(.95f), contentColor = colors.onSurface,
+                color = colors.surface, contentColor = colors.onSurface,
                 shape = MaterialTheme.shapes.extraLarge, border = BorderStroke(1.dp, colors.outlineVariant),
             ) {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp),

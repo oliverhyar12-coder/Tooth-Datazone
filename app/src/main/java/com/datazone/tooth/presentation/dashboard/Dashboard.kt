@@ -7,10 +7,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.datazone.tooth.R
@@ -41,7 +37,7 @@ fun Dashboard(
             OfflineBadge()
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val itemWidth = if (maxWidth < 620.dp) (maxWidth - 8.dp) / 2 else 149.dp
+            val itemWidth = if (maxWidth < 620.dp) (maxWidth - 8.dp) / 2 else 158.dp
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GlassButton("Add patient", add, Modifier.width(itemWidth), icon = R.drawable.ic_user_round_plus)
                 GlassButton("Book visit", { ledger.show(Sheet.Book(today)) }, Modifier.width(itemWidth), icon = R.drawable.ic_calendar_plus)
@@ -60,34 +56,19 @@ fun Dashboard(
             Load.Failed -> ReadError(vm::retry)
             is Load.Ready -> {
                 val data = result.value
-                val register = @Composable { Register(data.stats, all) }
-                val calendar = @Composable {
-                    Live(now, read = { ledger.repo.counts(now) }) { counts ->
-                        GlassCard(Modifier.clickable(onClick = schedule)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Emblem(R.drawable.ic_calendar_days, 38.dp)
-                                Spacer(Modifier.width(12.dp))
-                                Text("Today’s appointments", Modifier.weight(1f), style = type.titleMedium)
-                                AnimatedContent(counts.today, label = "Today") { Text("$it", style = type.headlineSmall) }
-                            }
-                            AmountLine("Upcoming appointments", counts.upcoming.toString())
-                            AmountLine("Completed treatments", counts.completed.toString())
-                        }
-                    }
-                }
-                Split(register, calendar)
+                RegisterMetrics(data.stats, all)
                 Live(read = { ledger.repo.currency }) { currency ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Financial overview", Modifier.weight(1f), style = type.titleLarge)
-                        CurrencyPicker(currency)
-                    }
-                    FinancialOverview(currency, today)
                     Split({
-                        GlassCard {
-                            DashboardLink("Recent transactions", finance)
-                            Live(currency, read = { ledger.repo.rows(LedgerFilter(currency, limit = 5)) }) { rows ->
-                                if (rows.isEmpty()) Text("No transactions in $currency yet.", color = colors.onSurfaceVariant)
-                                rows.forEach { LedgerItem(it) }
+                        Live(now, read = { ledger.repo.counts(now) }) { counts ->
+                            GlassCard(Modifier.clickable(onClick = schedule)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Emblem(R.drawable.ic_calendar_days, 38.dp)
+                                    Spacer(Modifier.width(12.dp))
+                                    Text("Today’s appointments", Modifier.weight(1f), style = type.titleMedium)
+                                    AnimatedContent(counts.today, label = "Today") { Text("$it", style = type.headlineSmall) }
+                                }
+                                AmountLine("Upcoming appointments", counts.upcoming.toString())
+                                AmountLine("Completed treatments", counts.completed.toString())
                             }
                         }
                     }, {
@@ -99,6 +80,18 @@ fun Dashboard(
                             }
                         }
                     })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Financial overview", Modifier.weight(1f), style = type.titleLarge)
+                        CurrencyPicker(currency)
+                    }
+                    FinancialOverview(currency, today)
+                    GlassCard {
+                        DashboardLink("Recent transactions", finance)
+                        Live(currency, read = { ledger.repo.rows(LedgerFilter(currency, limit = 5)) }) { rows ->
+                            if (rows.isEmpty()) Text("No transactions in $currency yet.", color = colors.onSurfaceVariant)
+                            rows.forEach { LedgerItem(it) }
+                        }
+                    }
                 }
                 ClinicTrends(today)
                 GlassCard(padding = 14.dp) {
@@ -119,39 +112,64 @@ private fun DashboardLink(label: String, action: () -> Unit) {
     }
 }
 
+private data class RegisterMetric(
+    val label: String,
+    val value: Long,
+    val icon: Int,
+    val tone: MetricTint,
+    val archive: Boolean? = null,
+)
+
 @Composable
-private fun Register(stats: PatientStats, directory: (Boolean) -> Unit) {
-    Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large)
-        .background(Brush.linearGradient(listOf(Navy, Color(0xFF075C6B))))) {
-        Canvas(Modifier.matchParentSize()) {
-            repeat(7) { i ->
-                drawCircle(Sea.copy(alpha = .14f), (48 + i * 12).dp.toPx(),
-                    Offset(size.width, -14.dp.toPx()), style = Stroke(1.dp.toPx()))
-            }
+private fun RegisterMetrics(stats: PatientStats, directory: (Boolean) -> Unit) {
+    val metrics = listOf(
+        RegisterMetric("Active patients", stats.active, R.drawable.ic_users_round, MetricTint.TEAL, false),
+        RegisterMetric("Total patients", stats.active + stats.archived, R.drawable.ic_book_user, MetricTint.BLUE),
+        RegisterMetric("Added this month", stats.thisMonth, R.drawable.ic_calendar_plus, MetricTint.ORCHID),
+        RegisterMetric("Archived patients", stats.archived, R.drawable.ic_archive, MetricTint.AMBER, true),
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = when {
+            maxWidth >= 720.dp -> 4
+            maxWidth >= 290.dp -> 2
+            else -> 1
         }
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 20.dp)) {
-            Row(Modifier.fillMaxWidth().clickable { directory(false) }.heightIn(min = 52.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Glyph(R.drawable.ic_users_round, 24.dp, Sea)
-                Spacer(Modifier.width(12.dp))
-                Text("Active patients", Modifier.weight(1f), color = Color.White, style = type.titleMedium)
-                AnimatedContent(stats.active, label = "Active") { Text("$it", style = type.headlineMedium, color = Color.White) }
-            }
-            HorizontalDivider(color = Mist.copy(.2f))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f).padding(top = 10.dp)) {
-                    Text((stats.active + stats.archived).toString(), color = Color.White, style = type.titleMedium)
-                    Text("Total patients", color = Mist, style = type.bodySmall)
-                }
-                Column(Modifier.weight(1f).padding(top = 10.dp)) {
-                    Text(stats.thisMonth.toString(), color = Color.White, style = type.titleMedium)
-                    Text("Added this month", color = Mist, style = type.bodySmall)
-                }
-                Column(Modifier.weight(1f).clickable { directory(true) }.padding(top = 10.dp)) {
-                    Text(stats.archived.toString(), color = Color.White, style = type.titleMedium)
-                    Text("Archived patients", color = Mist, style = type.bodySmall)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            metrics.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { metric ->
+                        MetricCard(metric, Modifier.weight(1f), directory)
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MetricCard(metric: RegisterMetric, modifier: Modifier, directory: (Boolean) -> Unit) {
+    val ink = metric.tone.ink
+    val background = metric.tone.background
+    val content: @Composable () -> Unit = {
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Glyph(metric.icon, 18.dp, ink)
+                AnimatedContent(metric.value, label = metric.label) { value ->
+                    Text(value.toString(), color = ink, style = type.headlineSmall)
+                }
+            }
+            Text(metric.label, color = ink, style = type.labelMedium)
+        }
+    }
+    if (metric.archive == null) {
+        Surface(modifier, shape = MaterialTheme.shapes.large, color = background, content = content)
+    } else {
+        Surface(
+            onClick = { directory(metric.archive) }, modifier = modifier,
+            shape = MaterialTheme.shapes.large, color = background, content = content,
+        )
     }
 }

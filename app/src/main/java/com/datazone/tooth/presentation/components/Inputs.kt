@@ -50,9 +50,9 @@ fun GlassTextField(
         },
         label = { Text(label) }, modifier = modifier.fillMaxWidth(),
         colors = OutlinedTextFieldDefaults.colors(
-            unfocusedContainerColor = colors.surface.copy(.48f),
-            focusedContainerColor = colors.surface.copy(.9f),
-            unfocusedBorderColor = colors.outline.copy(.65f),
+            unfocusedContainerColor = colors.surfaceContainerHigh,
+            focusedContainerColor = colors.surface,
+            unfocusedBorderColor = colors.outline,
         ),
         singleLine = lines == 1, minLines = lines, maxLines = if (lines == 1) 1 else 8,
         isError = error != null, shape = MaterialTheme.shapes.medium,

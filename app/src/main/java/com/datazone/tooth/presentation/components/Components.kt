@@ -19,6 +19,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.datazone.tooth.R
+import com.datazone.tooth.presentation.theme.ClinicLayout
 import com.datazone.tooth.presentation.theme.Mist
 import com.datazone.tooth.presentation.theme.Sea
 
@@ -109,11 +110,11 @@ fun ScrollPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val inset = if (maxWidth < 600.dp) 18.dp else 32.dp
+        val inset = if (maxWidth < ClinicLayout.navigationBreakpoint) ClinicLayout.phoneInset else ClinicLayout.tabletInset
         Column(
             Modifier.widthIn(max = limit).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(inset),
-            verticalArrangement = Arrangement.spacedBy(20.dp), content = content,
+            verticalArrangement = Arrangement.spacedBy(ClinicLayout.sectionGap), content = content,
         )
     }
 }
