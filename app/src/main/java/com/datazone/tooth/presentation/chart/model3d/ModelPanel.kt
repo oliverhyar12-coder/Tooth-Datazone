@@ -13,14 +13,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.datazone.tooth.R
 import com.datazone.tooth.domain.chart.*
 import com.datazone.tooth.presentation.components.*
 import com.datazone.tooth.presentation.theme.BrandGold
 import com.datazone.tooth.presentation.theme.BrandInk
-import kotlin.math.roundToInt
 
 @Stable
 internal class ModelViewport {
@@ -67,27 +65,10 @@ internal fun ModelSwitch(viewport: ModelViewport) {
 }
 
 @Composable
-internal fun ModelZoom(viewport: ModelViewport) {
-    val zoom by remember(viewport) { derivedStateOf { viewport.camera.zoom } }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton({ viewport.camera = viewport.camera.move(.8f) }, enabled = zoom > 1f) {
-            Glyph(R.drawable.ic_zoom_out, description = "Zoom out")
-        }
-        Text("${(zoom * 100).roundToInt()}%", style = type.labelMedium)
-        IconButton({ viewport.camera = viewport.camera.move(1.25f) }, enabled = zoom < 4f) {
-            Glyph(R.drawable.ic_zoom_in, description = "Zoom in")
-        }
-        IconButton(viewport::reset) {
-            Glyph(R.drawable.ic_scan, description = "Reset 3D view")
-        }
-    }
-}
-
-@Composable
 private fun RowScope.Choice(label: String, selected: Boolean, action: () -> Unit) {
     Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
         .selectable(selected, role = Role.Tab, onClick = action), contentAlignment = Alignment.Center) {
-        Text(label, color = if (selected) BrandInk else Color.White, style = type.labelMedium,
+        Text(label, textAlign = TextAlign.Center, color = if (selected) BrandInk else Color.White, style = type.labelMedium,
             modifier = Modifier.background(if (selected) BrandGold else Color.Transparent, RoundedCornerShape(50))
                 .padding(horizontal = 12.dp, vertical = 7.dp))
     }
@@ -140,11 +121,12 @@ internal fun ModelPanel(
         ModelCanvas(sites, view, viewport, selection.ids, select, Modifier.fillMaxWidth().weight(1f))
         Column(Modifier.padding(horizontal = 8.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val caption = if (focus != null && sites.any { it.tooth == focus }) "FDI ${focus.fdi}  ·  ${focus.name}"
-                else "Tap a tooth  ·  Drag to turn  ·  Pinch to zoom"
-            Text(caption, style = type.labelLarge, color = BrandGold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else "Tap · Drag to rotate · Pinch to zoom"
+            Text(caption, style = type.labelLarge, color = BrandGold, textAlign = TextAlign.Center)
             Text(if (view == ViewMode.SINGLE) "Illustrative anatomy  ·  Drag to turn"
                 else if (front) "Patient’s right on left  ·  Illustrative model"
-                else "Rotated view  ·  Illustrative model", style = type.bodySmall, color = Color(0xFFE3E6EC))
+                else "Rotated view  ·  Illustrative model", style = type.bodySmall, color = Color(0xFFE3E6EC),
+                textAlign = TextAlign.Center)
         }
     }
 }

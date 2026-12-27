@@ -28,7 +28,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import kotlin.math.*
 
-private class Frame(val image: ImageBitmap, val map: PickingMap, val camera: Camera)
+private class Frame(val image: ImageBitmap, val map: PickingMap, val camera: Camera, val size: IntSize)
 private data class Request(val camera: Camera, val size: IntSize, val dragging: Boolean, val ids: Set<Int>)
 
 private fun DentalRenderer.frame(request: Request): Frame {
@@ -40,7 +40,7 @@ private fun DentalRenderer.frame(request: Request): Frame {
     val height = max(1, (scale * size.height).roundToInt())
     val picking = render(request.camera, width, height, request.ids)
     val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
-    return Frame(bitmap.asImageBitmap(), picking, request.camera)
+    return Frame(bitmap.asImageBitmap(), picking, request.camera, size)
 }
 
 @Composable
@@ -83,7 +83,9 @@ internal fun ModelCanvas(
     val scaleX = extent.width.toFloat() / (map?.width ?: 1)
     val scaleY = extent.height.toFloat() / (map?.height ?: 1)
     val settled by remember(sites, view, viewport) {
-        derivedStateOf { !dragging && preview == null && frame?.camera == viewport.camera }
+        derivedStateOf {
+            !dragging && preview == null && frame?.camera == viewport.camera && frame?.size == extent
+        }
     }
     fun action(label: String, x: Float, y: Float) = CustomAccessibilityAction(label) {
         viewport.camera = viewport.camera.orbit(x, y)
@@ -117,27 +119,30 @@ internal fun ModelCanvas(
                 .pointerInput(view, sites) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
-                        var total = Offset.Zero
-                        do {
-                            val event = awaitPointerEvent()
-                            val delta = event.calculatePan()
-                            val multi = event.changes.count { it.pressed } > 1
-                            total += delta
-                            if (multi || total.getDistance() > viewConfiguration.touchSlop) dragging = true
-                            if (dragging) {
-                                val dx = delta.x / size.width.coerceAtLeast(1)
-                                val dy = delta.y / size.height.coerceAtLeast(1)
-                                viewport.camera = if (multi) {
-                                    val pivot = event.calculateCentroid(useCurrent = false)
-                                        .takeIf { it.isSpecified } ?: size.center.toOffset()
-                                    viewport.camera.move(event.calculateZoom(), dx, dy,
-                                        pivot.x / size.width.coerceAtLeast(1) - .5f,
-                                        pivot.y / size.height.coerceAtLeast(1) - .5f)
-                                } else viewport.camera.orbit(dx, dy)
-                                event.changes.forEach { it.consume() }
-                            }
-                        } while (event.changes.any { it.pressed })
-                        dragging = false
+                        try {
+                            var total = Offset.Zero
+                            do {
+                                val event = awaitPointerEvent()
+                                val delta = event.calculatePan()
+                                val multi = event.changes.count { it.pressed } > 1
+                                total += delta
+                                if (multi || total.getDistance() > viewConfiguration.touchSlop) dragging = true
+                                if (dragging) {
+                                    val dx = delta.x / size.width.coerceAtLeast(1)
+                                    val dy = delta.y / size.height.coerceAtLeast(1)
+                                    viewport.camera = if (multi) {
+                                        val pivot = event.calculateCentroid(useCurrent = false)
+                                            .takeIf { it.isSpecified } ?: size.center.toOffset()
+                                        viewport.camera.move(event.calculateZoom(), dx, dy,
+                                            pivot.x / size.width.coerceAtLeast(1) - .5f,
+                                            pivot.y / size.height.coerceAtLeast(1) - .5f)
+                                    } else viewport.camera.orbit(dx, dy)
+                                    event.changes.forEach { it.consume() }
+                                }
+                            } while (event.changes.any { it.pressed })
+                        } finally {
+                            dragging = false
+                        }
                     }
                 },
             contentAlignment = Alignment.Center,

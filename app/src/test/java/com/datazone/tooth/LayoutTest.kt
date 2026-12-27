@@ -435,6 +435,42 @@ class LayoutTest {
         ui.onNodeWithTag("tooth-31").assertIsSelected()
     }
 
+    @Test @Config(qualifiers = "w320dp-h720dp-port-mdpi")
+    fun narrowPhoneKeepsBothChartToolbarsReachable() {
+        openChart(Dentition.MIXED, ThemeMode.LIGHT)
+        fun checkZoomTools(reset: String) {
+            for (label in listOf("Zoom out", "Zoom in", reset)) {
+                // Material icons are 40 dp visually. Check the actual pointer target on both axes.
+                ui.onNodeWithContentDescription(label).performScrollTo().assertIsDisplayed()
+                    .assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp)
+            }
+            ui.onNodeWithContentDescription("Zoom in").performClick()
+            ui.onNodeWithText("125%").assertIsDisplayed()
+            ui.onNodeWithContentDescription(reset).performClick()
+            ui.onNodeWithText("100%").assertIsDisplayed()
+        }
+        ui.onNodeWithText("Review alerts", substring = true).performClick()
+        ui.onNodeWithText("Alerts and allergies").assertIsDisplayed()
+        ui.onNodeWithText("Allergies · Sample allergy").assertIsDisplayed()
+        ui.onNodeWithText("Close").performClick()
+        checkZoomTools("Fit chart")
+        ui.onNodeWithText("3D").performScrollTo().performClick()
+        awaitModel(11)
+        checkZoomTools("Reset 3D view")
+        ui.onNodeWithText("Legend").performScrollTo().assertIsDisplayed()
+        snapshot("chart-narrow")
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h420dp-land-mdpi")
+    fun shallowTabletWindowCanScrollBetweenModelAndDetails() {
+        openChart(Dentition.PERMANENT, ThemeMode.LIGHT)
+        ui.onNodeWithText("3D").performScrollTo().performClick()
+        awaitModel(16)
+        ui.onNodeWithTag("dental-model").assertHeightIsAtLeast(200.dp)
+        ui.onNodeWithText("Tooth details").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithContentDescription("Reset 3D view").performScrollTo().assertIsDisplayed()
+    }
+
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun tabletChartShowsClinicalDetailsAndComparesExams() {
         openChart(Dentition.PERMANENT, ThemeMode.LIGHT)

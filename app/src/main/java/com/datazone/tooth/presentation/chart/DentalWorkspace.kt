@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -88,7 +89,8 @@ fun DentalWorkspace(vm: DentalViewModel, startNew: Boolean, back: () -> Unit) {
                 val edit: (FormTarget) -> Unit = { form = it }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     val width = maxWidth
-                    if (width >= ClinicLayout.chartWorkspaceBreakpoint) {
+                    // A wide but shallow split-screen window still needs a scrollable chart.
+                    if (width >= ClinicLayout.chartWorkspaceBreakpoint && maxHeight >= 380.dp) {
                         Row(Modifier.fillMaxSize()) {
                             Surface(Modifier.width((width * .175f).coerceIn(192.dp, 248.dp)).fillMaxHeight(),
                                 color = colors.surfaceContainerHigh) {
@@ -121,7 +123,9 @@ fun DentalWorkspace(vm: DentalViewModel, startNew: Boolean, back: () -> Unit) {
                                 }
                             }
                             val height = width.coerceAtMost(545.dp) * (if (comparison != null) 1.9f else 1f) +
-                                (if (spatial.enabled && comparison == null) 72.dp else 0.dp)
+                                (if (spatial.enabled && comparison == null) 72.dp else 0.dp) +
+                                (if (width < 350.dp || LocalDensity.current.fontScale > 1.25f)
+                                    100.dp else 0.dp)
                             ChartBoard(state, vm, viewport, spatial, choose, Modifier.height(height + 144.dp).padding(horizontal = 8.dp))
                             Surface(Modifier.fillMaxWidth().padding(top = 8.dp)) { ToothDetails(state, vm, edit, spatial.enabled && comparison == null) }
                         }

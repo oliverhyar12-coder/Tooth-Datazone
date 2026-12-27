@@ -3,7 +3,7 @@ package com.datazone.tooth.presentation.chart
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -12,6 +12,7 @@ import com.datazone.tooth.core.util.display
 import com.datazone.tooth.domain.chart.Chart
 import com.datazone.tooth.presentation.components.*
 import com.datazone.tooth.presentation.chart.model3d.*
+import kotlin.math.roundToInt
 
 @Composable
 internal fun ChartBoard(
@@ -29,9 +30,9 @@ internal fun ChartBoard(
             val roomy = maxWidth >= 520.dp
             val wide = maxWidth >= 440.dp && maxWidth > maxHeight * .74f
             Column(Modifier.fillMaxSize()) {
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (comparison == null) ModelSwitch(spatial)
                     if (roomy || comparison != null) Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -42,7 +43,7 @@ internal fun ChartBoard(
                             color = colors.onSurfaceVariant,
                         )
                     }
-                    if (showModel) ModelZoom(spatial) else ZoomControls(viewport)
+                    ZoomControls(viewport, if (showModel) spatial else null)
                 }
                 HorizontalDivider()
                 if (showModel) {
@@ -65,9 +66,9 @@ internal fun ChartBoard(
                     }
                 }
                 HorizontalDivider()
-                Row(
+                FlowRow(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly,
+                    itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     TextButton({ choose(Tool.PICK) }, contentPadding = PaddingValues(5.dp)) {
                         Glyph(R.drawable.ic_list_checks, 18.dp)
@@ -105,5 +106,26 @@ private fun Diagram(
             Text("Patient’s left", style = type.labelMedium, color = colors.onSurfaceVariant)
         }
         Odontogram(chart, state.selection, viewport, vm::select, Modifier.weight(1f).fillMaxWidth())
+    }
+}
+
+@Composable
+private fun ZoomControls(chart: ChartViewport, model: ModelViewport?) {
+    // Isolate the zoom label from camera rotation and pan updates.
+    val zoom by remember(chart, model) { derivedStateOf { model?.camera?.zoom ?: chart.zoom } }
+    fun adjust(factor: Float) {
+        if (model != null) model.camera = model.camera.move(factor) else chart.update(factor)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton({ adjust(.8f) }, enabled = zoom > 1f) {
+            Glyph(R.drawable.ic_zoom_out, description = "Zoom out")
+        }
+        Text("${(zoom * 100).roundToInt()}%", style = type.labelMedium)
+        IconButton({ adjust(1.25f) }, enabled = zoom < 4f) {
+            Glyph(R.drawable.ic_zoom_in, description = "Zoom in")
+        }
+        IconButton({ if (model != null) model.reset() else chart.reset() }) {
+            Glyph(R.drawable.ic_scan, description = if (model != null) "Reset 3D view" else "Fit chart")
+        }
     }
 }
