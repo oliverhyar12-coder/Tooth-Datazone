@@ -24,7 +24,6 @@ import java.time.LocalDate
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 
 private class DeviceOptions(context: Context) {
     val visits = VisitReminders(context)
@@ -41,8 +40,7 @@ internal fun SessionAutomation(content: @Composable () -> Unit) {
     val vm = LocalFinance.current
     val context = LocalContext.current.applicationContext
     val options = remember(vm) { DeviceOptions(context) }
-    val date = remember(vm) { vm.clock.map { it.toLocalDate() }.distinctUntilChanged() }
-    val today by date.collectAsStateWithLifecycle(remember(vm) { LocalDate.now() })
+    val today by vm.today.collectAsStateWithLifecycle()
     LaunchedEffect(vm) { options.reminders = options.visits.enabled() }
     LaunchedEffect(vm, today, options.reminders) {
         if (options.reminders) {

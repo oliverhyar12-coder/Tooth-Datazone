@@ -32,8 +32,14 @@ enum class Tender(val digits: Int) {
         }
     }
 
-    fun format(amount: Long): String =
-        (if (this == USD) "$" else "LBP ") + numbers.get()!!.format(BigDecimal.valueOf(amount, digits))
+    private fun display(amount: BigDecimal): String =
+        (if (this == USD) "$" else "LBP ") + numbers.get()!!.format(amount)
+
+    fun format(amount: Long): String = display(BigDecimal.valueOf(amount, digits))
+
+    // Two representable monthly results can have a difference wider than Long.
+    fun formatChange(current: Long, previous: Long): String =
+        display(BigDecimal.valueOf(current, digits).subtract(BigDecimal.valueOf(previous, digits)))
 }
 
 enum class EntryKind(val label: String) { INCOME("Income"), EXPENSE("Expense"), CHARGE("Invoice") }

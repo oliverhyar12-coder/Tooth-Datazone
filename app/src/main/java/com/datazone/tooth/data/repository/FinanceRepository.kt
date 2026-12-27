@@ -8,6 +8,8 @@ import com.datazone.tooth.domain.safeText
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 
 data class LedgerFilter(
@@ -22,6 +24,7 @@ data class LedgerFilter(
 )
 
 data class Statement(val rows: List<LedgerRow>, val balances: List<Debt>, val report: Report, val currency: Tender)
+data class PatientAccount(val cost: Long, val paid: Long, val invoices: List<LedgerRow>)
 
 private const val STALE = "This record changed. Reopen it before continuing."
 
@@ -33,12 +36,30 @@ class FinanceRepository(private val db: ToothDatabase) {
     val care = CareRepository(db)
     suspend fun currency(value: Tender) = dao.preference(FinancePreferences(currency = value))
     fun invoices(patient: Long, currency: Tender) = dao.invoices(patient, currency)
-    fun debts(currency: Tender) = dao.debts(currency)
+    fun account(patient: Long, currency: Tender) = invoices(patient, currency).map { rows ->
+        // Do exact arithmetic off the UI thread so any overflow is surfaced by the read error state.
+        PatientAccount(
+            rows.fold(0L) { total, row -> Math.addExact(total, row.entry.amount) },
+            rows.fold(0L) { total, row -> Math.addExact(total, row.paid) },
+            rows.sortedBy { it.remaining == 0L },
+        )
+    }.flowOn(Dispatchers.Default)
+    fun outstanding(currency: Tender) = dao.outstanding(currency).distinctUntilChanged()
+    fun debts(currency: Tender, limit: Int = -1, offset: Int = 0) = dao.debts(currency, limit, offset)
     fun history(id: Long) = dao.history(id)
     fun recurring(currency: Tender) = dao.recurring(currency)
     fun schedule(day: LocalDate) = dao.schedule(day.toString())
     fun visits(patient: Long) = dao.visits(patient)
-    fun counts(now: LocalDateTime) = dao.counts(now.toLocalDate().toString(), now.hour * 60 + now.minute)
+    // Only visit counts depend on the clock. Avoid rescanning the entire chart history every minute.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun counts(minutes: Flow<LocalDateTime>): Flow<CalendarCounts> {
+        val visits = minutes.flatMapLatest { now ->
+            dao.visitCounts(now.toLocalDate().toString(), now.hour * 60 + now.minute)
+        }.distinctUntilChanged()
+        return combine(visits, dao.completed().distinctUntilChanged()) { visit, completed ->
+            CalendarCounts(visit.today, visit.upcoming, completed)
+        }
+    }
     fun upcoming(now: LocalDateTime, limit: Int) =
         dao.upcoming(now.toLocalDate().toString(), now.hour * 60 + now.minute, limit)
     suspend fun procedures(patient: Long) = dao.procedures(patient)

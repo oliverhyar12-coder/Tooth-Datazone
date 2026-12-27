@@ -26,6 +26,7 @@ class PatientsViewModel(
     private val patients: PatientRepository,
     private val preference: SortPreference,
     private val dental: DentalRepository,
+    val today: StateFlow<LocalDate>,
 ) : ViewModel() {
     private val refresh = MutableStateFlow(0)
     private val _query = MutableStateFlow(PatientQuery())
@@ -53,14 +54,6 @@ class PatientsViewModel(
             }
         }
     }
-
-    // Keep birthdays and calendar-month totals current during a long clinic session.
-    val today = flow {
-        while (true) {
-            emit(LocalDate.now())
-            delay(30_000)
-        }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000), LocalDate.now())
 
     private fun <T> observe(source: () -> Flow<T>): Flow<Load<T>> = refresh.flatMapLatest {
         flow<Load<T>> {

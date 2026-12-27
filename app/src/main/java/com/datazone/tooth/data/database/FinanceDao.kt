@@ -19,7 +19,7 @@ private const val BOOKINGS = "SELECT a.*, p.name, p.archived FROM appointments a
 private const val DEBTS = "SELECT IFNULL(e.patientId,0) AS patientId, p.name, SUM(e.amount - " + PAID + """) AS due, p.archived FROM entries e
     JOIN patients p ON e.patientId=p.id
     WHERE e.kind='CHARGE' AND e.archived=0 AND e.currency=:currency
-    GROUP BY e.patientId HAVING due > 0 ORDER BY 3 DESC, p.name """
+    GROUP BY e.patientId HAVING due > 0 ORDER BY 3 DESC, p.name, e.patientId """
 
 @Dao
 interface FinanceDao {
@@ -96,8 +96,14 @@ interface FinanceDao {
         GROUP BY date, category ORDER BY date""")
     fun totals(currency: Tender, start: String, end: String): Flow<List<Subtotal>>
 
-    @Query(DEBTS)
-    fun debts(currency: Tender): Flow<List<Debt>>
+    // Same per-invoice arithmetic as printed statements. The dashboard needs no
+    // patient names, sorting, or in-memory list of every outstanding balance.
+    @Query("SELECT COALESCE(SUM(e.amount - " + PAID + "),0) FROM entries e " +
+        "WHERE e.kind='CHARGE' AND e.archived=0 AND e.currency=:currency")
+    fun outstanding(currency: Tender): Flow<Long>
+
+    @Query(DEBTS + "LIMIT :limit OFFSET :offset")
+    fun debts(currency: Tender, limit: Int, offset: Int): Flow<List<Debt>>
     @Query(DEBTS)
     suspend fun balances(currency: Tender): List<Debt>
 
@@ -113,9 +119,11 @@ interface FinanceDao {
     suspend fun procedures(patient: Long): List<Procedure>
 
     @Query("SELECT (SELECT COUNT(*) FROM appointments WHERE date=:date AND status!='CANCELLED') AS today, " +
-        "(SELECT COUNT(*) FROM appointments WHERE status='BOOKED' AND (date>:date OR (date=:date AND start>=:minute))) AS upcoming, " +
-        "(SELECT COUNT(*) " + ACTIVE_PROCEDURES + ") AS completed")
-    fun counts(date: String, minute: Int): Flow<CalendarCounts>
+        "(SELECT COUNT(*) FROM appointments WHERE status='BOOKED' AND (date>:date OR (date=:date AND start>=:minute))) AS upcoming")
+    fun visitCounts(date: String, minute: Int): Flow<VisitCounts>
+
+    @Query("SELECT COUNT(*) " + ACTIVE_PROCEDURES)
+    fun completed(): Flow<Int>
 
     @Query("SELECT EXISTS(SELECT 1 " + ACTIVE_PROCEDURES + "AND x.patientId=:patient AND c.id=:procedure)")
     suspend fun activeProcedure(patient: Long, procedure: Long): Boolean

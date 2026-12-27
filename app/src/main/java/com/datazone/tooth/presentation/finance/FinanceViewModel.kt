@@ -34,10 +34,8 @@ sealed interface Sheet {
 
 data class OverviewFigures(
     val current: Totals, val previous: Totals, val today: Totals,
-    val report: Report, val balances: List<Debt>,
-) {
-    val outstanding = balances.fold(0L) { total, debt -> Math.addExact(total, debt.due) }
-}
+    val report: Report, val outstanding: Long,
+)
 
 val LocalFinance = staticCompositionLocalOf<FinanceViewModel> { error("Missing clinic session") }
 
@@ -49,22 +47,29 @@ class FinanceViewModel(val repo: FinanceRepository, val patients: PatientReposit
     var error by mutableStateOf<String?>(null)
         private set
     var notice by mutableStateOf<String?>(null)
-    val clock = flow {
+    // Share one lifecycle-bound tick for visits, birthdays, reports, and reminder scheduling.
+    // Date-only screens do not need to recompose at every minute boundary.
+    private val clock = flow {
         while (true) {
             val now = LocalDateTime.now()
             emit(now.truncatedTo(ChronoUnit.MINUTES))
             delay(60_000L - now.second * 1000L)
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000), LocalDateTime.now())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES))
+    val today = clock.map { it.toLocalDate() }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), LocalDate.now())
+    val counts = repo.counts(clock)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun upcoming(limit: Int) = clock.flatMapLatest { now -> repo.upcoming(now, limit) }.distinctUntilChanged()
 
     fun figures(currency: Tender, today: LocalDate, range: DateRange): Flow<OverviewFigures> {
         val current = Period.MONTH.range(today)
         val previous = Period.MONTH.range(today.minusMonths(1))
         val span = DateRange(minOf(previous.start, range.start), maxOf(current.end, range.end))
-        return combine(repo.totals(currency, span), repo.debts(currency)) { sums, balances ->
+        return combine(repo.totals(currency, span), repo.outstanding(currency)) { sums, outstanding ->
             OverviewFigures(
                 totalsWithin(current, sums), totalsWithin(previous, sums),
-                totalsWithin(Period.DAY.range(today), sums), report(range, sums), balances,
+                totalsWithin(Period.DAY.range(today), sums), report(range, sums), outstanding,
             )
         }.flowOn(Dispatchers.Default)
     }

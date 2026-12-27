@@ -196,7 +196,7 @@ fun FinancialOverview(currency: Tender, today: LocalDate, export: Boolean = fals
                     AmountLine("Income", currency.format(month.income), emerald)
                     AmountLine("Expenses", currency.format(month.expense), coral)
                     AmountLine("Previous month’s net", currency.format(data.previous.net))
-                    AmountLine("Change", currency.format(Math.subtractExact(month.net, data.previous.net)))
+                    AmountLine("Change", currency.formatChange(month.net, data.previous.net))
                 }
             }
         }

@@ -27,9 +27,7 @@ fun PatientFinance(patient: Patient) {
                     Text("Billing", Modifier.weight(1f), style = type.titleLarge)
                     CurrencyPicker(currency)
                 }
-                Live(patient.id, currency, read = { vm.repo.invoices(patient.id, currency) }) { invoices ->
-                    val cost = invoices.fold(0L) { total, row -> Math.addExact(total, row.entry.amount) }
-                    val paid = invoices.fold(0L) { total, row -> Math.addExact(total, row.paid) }
+                Live(patient.id, currency, read = { vm.repo.account(patient.id, currency) }) { (cost, paid, invoices) ->
                     AmountLine("Treatment charges", currency.format(cost))
                     AmountLine("Total paid", currency.format(paid), emerald)
                     AmountLine("Remaining balance", currency.format(cost - paid), colors.primary)
@@ -40,12 +38,12 @@ fun PatientFinance(patient: Patient) {
                         }
                     }
                     if (invoices.isNotEmpty()) {
-                        var all by remember { mutableStateOf(false) }
+                        var limit by remember { mutableIntStateOf(4) }
                         HorizontalDivider()
                         Text("Treatment invoices", style = type.titleMedium)
-                        val ordered = invoices.sortedBy { it.remaining == 0L }
-                        ordered.take(if (all) ordered.size else 4).forEach { LedgerItem(it) }
-                        if (ordered.size > 4) TextButton({ all = !all }) { Text(if (all) "Show less" else "Show all invoices") }
+                        invoices.take(limit).forEach { LedgerItem(it) }
+                        if (invoices.size > limit) TextButton({ limit += 12 }) { Text("Show more invoices") }
+                        if (limit > 4) TextButton({ limit = 4 }) { Text("Show less") }
                     }
                 }
             }

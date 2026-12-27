@@ -64,7 +64,8 @@ fun Workspace(
     }
     DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-        val patients = viewModel { PatientsViewModel(open.patients, session.sortPreference, open.dental) }
+        val finance = viewModel { FinanceViewModel(open.finance, open.patients) }
+        val patients = viewModel { PatientsViewModel(open.patients, session.sortPreference, open.dental, finance.today) }
         val nav = rememberNavController()
         val entry by nav.currentBackStackEntryAsState()
         val route = entry?.destination?.route ?: Section.HOME.route
@@ -105,7 +106,6 @@ fun Workspace(
                 session.dismissMessage()
             }
         }
-        val finance = viewModel { FinanceViewModel(open.finance, open.patients) }
         LaunchedEffect(finance.notice) {
             finance.notice?.let {
                 snackbar.showSnackbar(it)

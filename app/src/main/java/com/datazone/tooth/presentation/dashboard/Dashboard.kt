@@ -26,8 +26,7 @@ fun Dashboard(
 ) {
     val overview by vm.dashboard.collectAsStateWithLifecycle()
     val ledger = LocalFinance.current
-    val now by ledger.clock.collectAsStateWithLifecycle()
-    val today = now.toLocalDate()
+    val today by ledger.today.collectAsStateWithLifecycle()
     ScrollPage {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
@@ -59,7 +58,7 @@ fun Dashboard(
                 RegisterMetrics(data.stats, all)
                 Live(read = { ledger.repo.currency }) { currency ->
                     Split({
-                        Live(now, read = { ledger.repo.counts(now) }) { counts ->
+                        Live(read = { ledger.counts }) { counts ->
                             GlassCard(Modifier.clickable(onClick = schedule)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Emblem(R.drawable.ic_calendar_days, 38.dp)
@@ -74,7 +73,7 @@ fun Dashboard(
                     }, {
                         GlassCard {
                             DashboardLink("Next visits", schedule)
-                            Live(now, read = { ledger.repo.upcoming(now, 4) }) { slots ->
+                            Live(read = { ledger.upcoming(4) }) { slots ->
                                 if (slots.isEmpty()) Text("No upcoming appointments.", color = colors.onSurfaceVariant)
                                 slots.forEach { BookingRow(it, true) }
                             }

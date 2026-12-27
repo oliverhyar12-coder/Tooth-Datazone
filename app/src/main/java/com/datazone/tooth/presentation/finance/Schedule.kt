@@ -23,9 +23,9 @@ import java.time.LocalDate
 @Composable
 fun Schedule() {
     val vm = LocalFinance.current
-    val now by vm.clock.collectAsStateWithLifecycle()
-    val today = now.toLocalDate()
-    var day by remember(today) { mutableStateOf(today) }
+    val today by vm.today.collectAsStateWithLifecycle()
+    var selected by remember { mutableStateOf<LocalDate?>(null) }
+    val day = selected ?: today
     var mode by remember { mutableStateOf(CalendarMode.DAY) }
     var calendar by remember { mutableStateOf(false) }
     var limit by remember { mutableIntStateOf(12) }
@@ -42,7 +42,7 @@ fun Schedule() {
                 }
                 val range = mode.range(day)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ day = mode.shift(day, -1) }, enabled = day.year > 1) {
+                    IconButton({ selected = mode.shift(day, -1) }, enabled = day.year > 1) {
                         Glyph(R.drawable.ic_chevron_left, description = "Previous ${mode.label.lowercase()}")
                     }
                     val title = when (mode) {
@@ -51,14 +51,14 @@ fun Schedule() {
                         CalendarMode.MONTH -> day.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
                     }
                     TextButton({ calendar = true }, Modifier.weight(1f)) { Text(title, style = type.titleMedium) }
-                    IconButton({ day = mode.shift(day, 1) }, enabled = day.year < 9999) {
+                    IconButton({ selected = mode.shift(day, 1) }, enabled = day.year < 9999) {
                         Glyph(R.drawable.ic_chevron_right, description = "Next ${mode.label.lowercase()}")
                     }
                 }
-                if (day != today) TextButton({ day = today }) { Text("Go to today") }
+                if (day != today) TextButton({ selected = null }) { Text("Go to today") }
                 Live(range, read = { vm.repo.care.calendar(range) }) { slots ->
                     if (mode != CalendarMode.DAY) {
-                        CalendarGrid(range, day, today, slots) { day = it }
+                        CalendarGrid(range, day, today, slots) { selected = it.takeUnless { date -> date == today } }
                         Text(day.display(), style = type.titleMedium)
                     }
                     val daily = slots.filter { it.visit.date == day.toString() }
@@ -70,7 +70,7 @@ fun Schedule() {
         val next: @Composable () -> Unit = {
             GlassCard {
                 Text("Upcoming appointments", style = type.titleLarge)
-                Live(now, limit, read = { vm.repo.upcoming(now, limit + 1) }) { slots ->
+                Live(limit, read = { vm.upcoming(limit + 1) }) { slots ->
                     if (slots.isEmpty()) Text("No upcoming visits", color = colors.onSurfaceVariant)
                     slots.take(limit).forEach { BookingRow(it, true) }
                     if (slots.size > limit) TextButton({ limit += 12 }) { Text("Show more") }
@@ -80,7 +80,7 @@ fun Schedule() {
         Split(daily, next)
     }
     if (calendar) ClinicalDatePicker(day.toString(), { calendar = false }, true) {
-        day = LocalDate.parse(it)
+        selected = LocalDate.parse(it).takeUnless { date -> date == today }
         calendar = false
     }
 }

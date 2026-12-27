@@ -5,6 +5,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,7 +34,7 @@ private enum class Tab(val label: String) { ACTIVITY("Activity"), BALANCES("Bala
 @Composable
 fun Finance(viewPatient: (Long, Boolean) -> Unit) {
     val vm = LocalFinance.current
-    val clock by vm.clock.collectAsStateWithLifecycle()
+    val today by vm.today.collectAsStateWithLifecycle()
     var tab by remember { mutableStateOf(Tab.ACTIVITY) }
     Live(read = { vm.repo.currency }) { currency ->
         key(currency) {
@@ -62,20 +63,47 @@ fun Finance(viewPatient: (Long, Boolean) -> Unit) {
                 }
                 when (tab) {
                     Tab.ACTIVITY -> ActivityList(currency)
-                    Tab.REPORTS -> FinancialOverview(currency, clock.toLocalDate(), true)
-                    Tab.REPEAT -> RecurringList(currency, clock.toLocalDate())
-                    Tab.BALANCES -> Live(currency, read = { vm.repo.debts(currency) }) { debts ->
-                        GlassCard {
-                            AmountLine("Outstanding", currency.format(debts.fold(0L) { a, d -> Math.addExact(a, d.due) }))
-                            if (debts.isEmpty()) EmptyState("All settled", "Open invoices will appear here.", R.drawable.ic_check)
-                            debts.forEach { debt ->
-                                TextButton({ viewPatient(debt.patientId, debt.archived) }, Modifier.fillMaxWidth()) {
-                                    Text(debt.name + " · " + patientNumber(debt.patientId) + if (debt.archived) " · Archived" else "", Modifier.weight(1f))
-                                    Text(currency.format(debt.due))
-                                    Glyph(R.drawable.ic_chevron_right)
-                                }
+                    Tab.REPORTS -> FinancialOverview(currency, today, true)
+                    Tab.REPEAT -> RecurringList(currency, today)
+                    Tab.BALANCES -> BalanceList(currency, viewPatient)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BalanceList(currency: Tender, viewPatient: (Long, Boolean) -> Unit) {
+    val repo = LocalFinance.current.repo
+    val size = 40
+    var offset by remember(currency) { mutableIntStateOf(0) }
+    GlassCard {
+        Live(currency, read = { repo.outstanding(currency) }) { total ->
+            AmountLine("Outstanding", currency.format(total))
+        }
+        Live(currency, offset, read = { repo.debts(currency, size + 1, offset) }) { debts ->
+            if (debts.isEmpty()) {
+                if (offset == 0) EmptyState("All settled", "Open invoices will appear here.", R.drawable.ic_check)
+                else LaunchedEffect(offset) { offset -= size }
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 570.dp)) {
+                    items(debts.take(size), key = { it.patientId }) { debt ->
+                        TextButton({ viewPatient(debt.patientId, debt.archived) }, Modifier.fillMaxWidth()) {
+                            Column(Modifier.weight(1f)) {
+                                Text(debt.name, style = type.titleMedium)
+                                Text(patientNumber(debt.patientId) + if (debt.archived) " · Archived" else "",
+                                    style = type.bodySmall, color = colors.onSurfaceVariant)
                             }
+                            Text(currency.format(debt.due), Modifier.weight(.8f, fill = false))
+                            Glyph(R.drawable.ic_chevron_right)
                         }
+                    }
+                }
+                if (offset > 0 || debts.size > size) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.Center) {
+                        TextButton({ offset -= size }, enabled = offset > 0) { Text("Previous") }
+                        Text("${offset + 1}–${offset + minOf(size, debts.size)}", Modifier.align(Alignment.CenterVertically))
+                        TextButton({ offset += size }, enabled = debts.size > size) { Text("Next") }
                     }
                 }
             }
@@ -88,6 +116,7 @@ private fun ActivityList(currency: Tender) {
     val vm = LocalFinance.current
     var filter by remember(currency) { mutableStateOf(LedgerFilter(currency)) }
     var size by remember(filter) { mutableIntStateOf(40) }
+    val listState = key(filter) { rememberLazyListState() }
     GlassCard {
         GlassTextField("Search transactions", filter.search, { filter = filter.copy(search = it) }, icon = R.drawable.ic_search)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -118,7 +147,7 @@ private fun ActivityList(currency: Tender) {
         GlassCard {
             if (rows.isEmpty()) EmptyState("No matching entries", "Record a transaction or change the filters.", R.drawable.ic_wallet)
             else {
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 570.dp)) {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 570.dp), state = listState) {
                     items(rows.take(size), key = { it.entry.id }) { row ->
                         LedgerItem(row)
                         HorizontalDivider()

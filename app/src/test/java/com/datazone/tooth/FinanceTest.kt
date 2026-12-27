@@ -15,6 +15,7 @@ import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import org.junit.*
 import org.junit.Assert.*
 import org.junit.runner.RunWith
@@ -59,6 +60,43 @@ class FinanceTest {
         repo.archive(repo.row(payment.id)!!.entry)
         assertEquals(listOf("Restored", "Archived", "Edited", "Recorded"), repo.history(payment.id).first().map { it.action })
         assertEquals(1, repo.rows(LedgerFilter(Tender.USD, search = "fixture")).first().size)
+    }
+
+    @Test fun dashboardTotalsAndPagesAgreeWithStatementsIncludingArchivedPatients() = runBlocking {
+        val patients = LocalPatientRepository(db)
+        val second = patients.add(PatientInfo("Casey Sample", "1986-05-02", phone = "2025550165"))
+        suspend fun assertOutstanding(currency: Tender, expected: Long) {
+            assertEquals(expected, repo.outstanding(currency).first())
+            val statement = repo.statement(currency, Period.DAY.range(day))
+            assertEquals(expected, statement.balances.sumOf { it.due })
+            val pages = (0..2).flatMap { repo.debts(currency, limit = 1, offset = it).first() }
+            assertEquals(statement.balances, pages)
+        }
+        assertOutstanding(Tender.USD, 0)
+        val bill = repo.save(invoice, 500)
+        repo.save(invoice.copy(patientId = second, amount = 550))
+        repo.save(invoice.copy(currency = Tender.LBP, amount = 75000), 50000)
+        repo.save(expense)
+        repo.save(invoice.copy(kind = EntryKind.INCOME, patientId = null))
+        repo.save(invoice, 1050)
+        patients.setArchived(second, true)
+        assertOutstanding(Tender.USD, 1100)
+        assertOutstanding(Tender.LBP, 25000)
+        val debts = repo.debts(Tender.USD).first()
+        assertEquals(listOf(1L, second), debts.map { it.patientId })
+        assertTrue(debts.last().archived)
+        val account = repo.account(1, Tender.USD).first()
+        assertEquals(2100L, account.cost)
+        assertEquals(1550L, account.paid)
+        assertEquals(bill, account.invoices.first().entry.id)
+        val payment = repo.rows(LedgerFilter(Tender.USD)).first().single { it.entry.invoiceId == bill }.entry
+        repo.archive(payment)
+        assertOutstanding(Tender.USD, 1600)
+        repo.archive(repo.row(bill)!!.entry)
+        assertOutstanding(Tender.USD, 550)
+        repo.archive(repo.row(bill)!!.entry)
+        repo.archive(repo.row(payment.id)!!.entry)
+        assertOutstanding(Tender.USD, 1100)
     }
 
     @Test fun competingPaymentsCannotOverpayOrCrossCurrencies() = runBlocking {
@@ -136,7 +174,7 @@ class FinanceTest {
         assertEquals(listOf("Visit #${visit.id} · Cancelled", "Visit #${visit.id} · Booked", "Registered"),
             repo.care.events(1, 10).first().map { it.action })
         repo.book(slot)
-        assertEquals(1, repo.counts(day.atStartOfDay()).first().today)
+        assertEquals(1, repo.counts(flowOf(day.atStartOfDay())).first().today)
     }
 
     @Test fun encryptedBackupIsAtomicAndRestorable() = runBlocking {
@@ -202,7 +240,7 @@ class FinanceTest {
         val exam = dental.create(1, day, Dentition.PERMANENT, "")
         dental.save(1, exam, 0, listOf(Change(16, Finding(Condition.FILLING, type = RecordType.COMPLETED))))
         val completed = repo.procedures(1).single()
-        assertEquals(1, repo.counts(day.atStartOfDay()).first().completed)
+        assertEquals(1, repo.counts(flowOf(day.atStartOfDay())).first().completed)
         val charge = invoice.copy(procedureId = completed.changeId, category = "Filling")
         val original = repo.save(charge)
         assertTrue(runCatching { repo.save(charge) }.isFailure)

@@ -16,6 +16,12 @@ class MoneyTest {
         assertThrows(ArithmeticException::class.java) { Totals(Long.MAX_VALUE).add(Totals(1)) }
     }
 
+    @Test fun comparingLargeProfitsWithLargeLossesKeepsEveryDigit() {
+        assertEquals("$184,467,440,737,095,516.14", Tender.USD.formatChange(Long.MAX_VALUE, -Long.MAX_VALUE))
+        assertEquals("LBP -18,446,744,073,709,551,614", Tender.LBP.formatChange(-Long.MAX_VALUE, Long.MAX_VALUE))
+        assertEquals("$0.01", Tender.USD.formatChange(121, 120))
+    }
+
     @Test fun inclusiveReportingAndProfit() {
         val day = LocalDate.of(2024, 2, 29)
         val dates = Period.MONTH.range(day)
