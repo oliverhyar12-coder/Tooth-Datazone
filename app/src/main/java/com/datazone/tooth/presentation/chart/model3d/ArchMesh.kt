@@ -33,8 +33,8 @@ private fun slots(sites: List<Site>): List<Slot> {
     }.sortedBy { it.angle }
 }
 
-private fun gum(slots: List<Slot>, place: (Vec) -> Vec): Mesh {
-    val steps = 10
+private fun gum(slots: List<Slot>, moving: Boolean, place: (Vec) -> Vec): Mesh {
+    val steps = if (moving) 4 else 10
     val last = slots.lastIndex
     val jaw = slots.first().site.tooth.jaw
     val primary = slots.first().site.tooth.primary
@@ -45,7 +45,7 @@ private fun gum(slots: List<Slot>, place: (Vec) -> Vec): Mesh {
         i > last -> 2 * value(slots.last()) - value(slots[last - 1])
         else -> value(slots[i])
     }
-    return surface(0, steps * (last + 2) + 1, 32, jaw) { row, a ->
+    return surface(0, steps * (last + 2) + 1, if (moving) 16 else 32, jaw) { row, a ->
         val at = row.toFloat() / steps - 1f
         val i = floor(at).toInt().coerceIn(0, last - 1)
         val t = (at - i).coerceIn(0f, 1f)
@@ -72,7 +72,7 @@ private fun gum(slots: List<Slot>, place: (Vec) -> Vec): Mesh {
 }
 
 /** An open-book view exposes both biting surfaces. Mixed charts show one generation at a time. */
-internal fun model(sites: List<Site>, view: ViewMode): Model {
+internal fun model(sites: List<Site>, view: ViewMode, moving: Boolean = false): Model {
     require(sites.isNotEmpty())
     val meshes = mutableListOf<Mesh>()
     val anchors = mutableMapOf<Int, Vec>()
@@ -81,15 +81,17 @@ internal fun model(sites: List<Site>, view: ViewMode): Model {
         val jaw = if (upper) 1f else -1f
         val slots = slots(arch)
         val angle = radians(if (view == ViewMode.BOTH) 29f else 63f)
+        val archCos = cos(angle)
+        val archSin = sin(angle)
         val rear = slots.minOf { it.z } - 5.5f
         val base = if (arch.first().tooth.primary) 8.2f else 10.3f
         fun place(p: Vec): Vec {
             if (single) return Vec(p.x, -jaw * p.y, p.z)
             val dz = p.z - rear
             val dy = base - p.y
-            return Vec(p.x, jaw * (dy * cos(angle) + dz * sin(angle) + 1f), dz * cos(angle) - dy * sin(angle))
+            return Vec(p.x, jaw * (dy * archCos + dz * archSin + 1f), dz * archCos - dy * archSin)
         }
-        if (!single) meshes.add(gum(slots, ::place))
+        if (!single) meshes.add(gum(slots, moving, ::place))
         for (slot in slots) {
             val tooth = slot.site.tooth
             val c = cos(slot.angle)
@@ -99,7 +101,7 @@ internal fun model(sites: List<Site>, view: ViewMode): Model {
                 if (single) return place(Vec(x, p.y, p.z))
                 return place(Vec(slot.x + c * x + s * p.z, p.y, slot.z - s * x + c * p.z))
             }
-            meshes += ToothMesh(slot.site, single, tooth.side * jaw, ::map).meshes()
+            meshes += ToothMesh(slot.site, single, moving, tooth.side * jaw, ::map).meshes()
             anchors[tooth.fdi] = map(Vec(0f, tooth.shape().height * .68f, 0f))
         }
     }

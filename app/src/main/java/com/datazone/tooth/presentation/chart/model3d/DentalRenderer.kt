@@ -45,7 +45,10 @@ private class Rotation(camera: Camera) {
  * Project once per vertex, then interpolate RGB and depth in screen space. Scratch buffers belong
  * to one render worker. Only the finished bitmap and its immutable pick map reach Compose.
  */
-internal class DentalRenderer(private val model: Model) {
+internal class DentalRenderer(
+    private val model: Model,
+    private val fit: Model = model,
+) {
     private val stride = 6
     private val vertices = FloatArray((model.meshes.maxOfOrNull { it.points.size } ?: 0) * stride)
     private var depth = FloatArray(0)
@@ -68,8 +71,8 @@ internal class DentalRenderer(private val model: Model) {
         val ids = ByteArray(count)
         val rotation = Rotation(camera)
         with(rotation) {
-            val mid = model.center
-            val span = model.span
+            val mid = fit.center
+            val span = fit.span
             val horizontal = abs(c) * span.x + abs(s) * span.z
             val vertical = abs(u) * span.y + abs(v) * (abs(s) * span.x + abs(c) * span.z)
             val scale = .95f * camera.zoom * min(w / horizontal.coerceAtLeast(1f), h / vertical.coerceAtLeast(1f))
@@ -97,7 +100,11 @@ internal class DentalRenderer(private val model: Model) {
                     val rim = (1f - abs(nz)).coerceIn(0f, 1f)
                     val shade = .50f + .41f * light + .115f * max(0f, nz) + .09f * rim * rim
                     val reflection = (-.19f * nx + .25f * ny + .949f * nz).coerceIn(0f, 1f)
-                    val spec = reflection.pow(32) * (if (gum) 24f else 48f)
+                    val r2 = reflection * reflection
+                    val r4 = r2 * r2
+                    val r8 = r4 * r4
+                    val r16 = r8 * r8
+                    val spec = r16 * r16 * (if (gum) 24f else 48f)
                     val fill = max(0f, nx * .55f - ny * .65f + nz * .38f)
                     val color = mesh.colors[i]
                     vertices[offset + 3] = (((color shr 16) and 255) * shade + spec + 10f * fill).coerceAtMost(255f)
@@ -158,14 +165,16 @@ internal class DentalRenderer(private val model: Model) {
         if (left > right || top > bottom) return
         val du = cy / det
         val dv = -by / det
+        val rowU = -cx / det
+        val rowV = bx / det
         val dx = left + .5f - x
         val z = p[a + 2]
         val dz1 = p[b + 2] - z
         val dz2 = p[c + 2] - z
         for (row in top..bottom) {
             val dy = row + .5f - y
-            var u = dx * du - dy * cx / det
-            var v = dx * dv + dy * bx / det
+            var u = dx * du + dy * rowU
+            var v = dx * dv + dy * rowV
             var i = row * width + left
             for (col in left..right) {
                 if (u >= -.00001f && v >= -.00001f && u + v <= 1.00001f) {

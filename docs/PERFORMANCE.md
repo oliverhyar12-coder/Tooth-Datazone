@@ -1,5 +1,11 @@
 # Android performance review
 
+## 1.0.0-rc.5 renderer measurements
+
+A JDK 17 host benchmark rendered the same synthetic 32-tooth chart across 81 measured rotations and zoom levels after 170 warm-up frames. At 420 × 320 pixels during a drag, median single-thread renderer CPU time fell from **7.05 ms to 4.04 ms** and the 90th percentile fell from **8.20 ms to 4.60 ms**. The motion mesh uses 19,712 triangles, down from 62,976. The full-detail mesh is restored after the gesture. At 1000 × 760 pixels, the full-detail median stayed near 18 ms. These timings exclude mesh construction, Android bitmap allocation, Compose and screen presentation.
+
+The unlock and setup screen now opens as soon as the credential check returns. This removes up to 220 ms of deliberate splash delay on fast starts. Register filters that use dates still refresh at midnight. Other register queries stay subscribed across date changes. Physical-device startup and frame times still need measurement.
+
 ## Milestone 6 measurements
 
 The dashboard headline calculations now sum exact minor units without parsing each date or building unused graph intervals and category breakdowns. Date bounds operate on the ISO dates written by the repository. A JDK 17 benchmark compared the previous report path and the new totals-only method on the same 10,000 synthetic subtotals spanning 90 days. The February totals matched. After 120 warm-up operations per path, the median of 31 thread-CPU samples (eight summaries per sample) was **1,371.2 µs → 264.3 µs** per summary. This times the calculation on the host and excludes the database and UI.

@@ -10,12 +10,20 @@ private fun bell(t: Float) = exp(-t * t)
 
 /** Local axes follow distal, facial and biting directions before reflection into the quadrant. */
 internal class ToothMesh(
-    private val site: Site, private val detail: Boolean, private val handedness: Float, private val place: (Vec) -> Vec,
+    private val site: Site,
+    private val detail: Boolean,
+    private val moving: Boolean,
+    private val handedness: Float,
+    private val place: (Vec) -> Vec,
 ) {
     private val tooth = site.tooth
     private val size = tooth.shape()
     private val id = tooth.fdi
-    private val sides = if (detail) 64 else 28
+    private val sides = when {
+        moving -> if (detail) 32 else 16
+        detail -> 64
+        else -> 28
+    }
     private val canine = tooth.kind == ToothKind.CANINE
     private val fiveCusps = tooth.molar && !tooth.upper &&
         tooth.kind == if (tooth.primary) ToothKind.SECOND_MOLAR else ToothKind.FIRST_MOLAR
@@ -60,8 +68,8 @@ internal class ToothMesh(
     }
 
     private fun crown(): Mesh {
-        val sideSteps = if (detail) 24 else 10
-        val capSteps = if (detail) 22 else 11
+        val sideSteps = if (moving) 6 else if (detail) 24 else 10
+        val capSteps = if (moving) 7 else if (detail) 22 else 11
         val squareness = when {
             tooth.molar -> .65f
             tooth.anterior && !canine -> .79f
@@ -151,8 +159,9 @@ internal class ToothMesh(
             val length = size.root * if (index == 1) .92f else 1f
             val split = if (tooth.primary) .12f else .24f
             val spread = if (tooth.primary) 1.83f else 1.42f
-            surface(id, 33, 32, -handedness) { row, a ->
-                val t = row / 32f
+            val steps = if (moving) 14 else 32
+            surface(id, steps + 1, if (moving) 16 else 32, -handedness) { row, a ->
+                val t = row.toFloat() / steps
                 val branch = ((t - split) / (1f - split)).coerceAtLeast(0f)
                 val f = (1 - t * t).pow(.53f) * (1 - .29f * t) + .001f
                 val trunk = (1 - t / split).coerceAtLeast(0f)
@@ -178,13 +187,16 @@ internal class ToothMesh(
         vertex(radius * cos(a), radius * sin(a), min(4, row) * .45f) to 0xBB855C
     }
 
-    private fun implant() = surface(id, 101, 32, -handedness) { row, a ->
-        val t = row / 100f
-        val radius = when {
-            row == 0 || row == 100 -> .001f
-            t < .24f -> 1.55f + t * 2.1f
-            else -> (2.15f + .26f * cos(t * 92f - a)) * (1f - .27f * t)
+    private fun implant(): Mesh {
+        val steps = if (moving) 48 else 100
+        return surface(id, steps + 1, if (moving) 16 else 32, -handedness) { row, a ->
+            val t = row.toFloat() / steps
+            val radius = when {
+                row == 0 || row == steps -> .001f
+                t < .24f -> 1.55f + t * 2.1f
+                else -> (2.15f + .26f * cos(t * 92f - a)) * (1f - .27f * t)
+            }
+            vertex(2f * radius * cos(a) / size.width, 2f * radius * sin(a) / size.depth, 4.5f - 16f * t) to 0xAB9BC9
         }
-        vertex(2f * radius * cos(a) / size.width, 2f * radius * sin(a) / size.depth, 4.5f - 16f * t) to 0xAB9BC9
     }
 }

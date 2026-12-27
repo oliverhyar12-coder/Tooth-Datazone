@@ -52,12 +52,24 @@ internal fun ModelCanvas(
     val onSelect by rememberUpdatedState(select)
     var extent by remember { mutableStateOf(IntSize.Zero) }
     var frame by remember(sites, view) { mutableStateOf<Frame?>(null) }
+    // Motion frames are read in Canvas, so tooth accessibility targets do not relayout on every drag.
+    var preview by remember(sites, view) { mutableStateOf<Frame?>(null) }
     var dragging by remember(sites, view) { mutableStateOf(false) }
     LaunchedEffect(sites, view, viewport) {
-        val renderer = withContext(Dispatchers.Default) { DentalRenderer(model(sites, view)) }
+        val detailed = withContext(Dispatchers.Default) { model(sites, view) }
+        val renderer = DentalRenderer(detailed)
+        val moving by lazy { DentalRenderer(model(sites, view, moving = true), fit = detailed) }
         snapshotFlow { Request(viewport.camera, extent, dragging, selection) }.conflate().collect { request ->
             if (request.size.width > 0 && request.size.height > 0) {
-                frame = withContext(Dispatchers.Default) { renderer.frame(request) }
+                val next = withContext(Dispatchers.Default) {
+                    (if (request.dragging) moving else renderer).frame(request)
+                }
+                if (request.dragging) {
+                    preview = next
+                } else {
+                    frame = next
+                    preview = null
+                }
             }
         }
     }
@@ -70,6 +82,9 @@ internal fun ModelCanvas(
     val map = current?.map
     val scaleX = extent.width.toFloat() / (map?.width ?: 1)
     val scaleY = extent.height.toFloat() / (map?.height ?: 1)
+    val settled by remember(sites, view, viewport) {
+        derivedStateOf { !dragging && frame?.camera == viewport.camera }
+    }
     fun action(label: String, x: Float, y: Float) = CustomAccessibilityAction(label) {
         viewport.camera = viewport.camera.orbit(x, y)
         true
@@ -77,7 +92,7 @@ internal fun ModelCanvas(
     val single = view == ViewMode.SINGLE
     val markers = sites.filter { it.markerOnly && it.tooth.fdi in map?.markers.orEmpty() }
     val taps by rememberUpdatedState<(Offset) -> Unit> { tap ->
-        if (map != null && !single && current.camera == viewport.camera) {
+        if (map != null && !single && settled) {
             val marker = markers.minByOrNull { site ->
                 val p = map.centers.getValue(site.tooth.fdi)
                 (Offset(p.x * scaleX, p.y * scaleY) - tap).getDistanceSquared()
@@ -136,18 +151,21 @@ internal fun ModelCanvas(
                     modifier = Modifier.padding(horizontal = 20.dp))
                 return@Box
             }
-            val settled = current.camera == viewport.camera && !dragging
             Canvas(Modifier.fillMaxSize().testTag(if (settled) "model-ready" else "model-moving")) {
-                drawImage(current.image, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                val displayed = preview ?: current
+                drawImage(displayed.image, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
                     filterQuality = FilterQuality.Low)
                 if (!single) {
+                    val drawMap = displayed.map
+                    val drawScaleX = size.width / drawMap.width
+                    val drawScaleY = size.height / drawMap.height
                     for (site in sites) {
                         val id = site.tooth.fdi
                         if (!site.gap && site.marks.isEmpty() && id !in selection) continue
-                        val p = map.centers.getValue(id)
-                        val pt = Offset(p.x * scaleX, p.y * scaleY)
-                        if (site.markerOnly && id !in map.markers) continue
-                        if (!site.markerOnly && map.pick(p.x, p.y) != id) continue
+                        val p = drawMap.centers.getValue(id)
+                        val pt = Offset(p.x * drawScaleX, p.y * drawScaleY)
+                        if (site.markerOnly && id !in drawMap.markers) continue
+                        if (!site.markerOnly && drawMap.pick(p.x, p.y) != id) continue
                         val selected = id in selection
                         val mark = site.marks.firstOrNull { it.flagged } ?: site.marks.firstOrNull()
                         val label = when {
@@ -178,7 +196,8 @@ internal fun ModelCanvas(
                     }
                 }
             }
-            // Larger accessibility targets and the chart's FDI picker complement precise mesh taps.
+            // Offer accessible targets from the same settled projection used for touch picking.
+            if (!settled) return@Box
             sites.forEach { site ->
                 val id = site.tooth.fdi
                 val p = map.centers.getValue(id)

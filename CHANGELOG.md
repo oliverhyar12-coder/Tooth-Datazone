@@ -1,5 +1,11 @@
 # Tooth Data Zone change log
 
+## 1.0.0-rc.5 · Faster startup and 3D navigation
+
+- Show the setup or unlock screen as soon as local credential status is ready.
+- Draw a lighter dental mesh while turning or pinching, then restore full detail when the gesture ends. The camera uses the same framing in both modes.
+- Rerun the patient register at midnight only when the current filter depends on the date.
+
 ## 1.0.0-rc.4 · Interactive 3D odontogram
 
 - Rotate and zoom both arches, one arch or an isolated tooth. Switch between permanent and primary positions in mixed dentition.

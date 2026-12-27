@@ -85,6 +85,21 @@ class DentalModelTest {
         assertEquals(before, ChartDraft(blank).shown.sites(false, ViewMode.BOTH, null))
     }
 
+    @Test fun motionMeshRetainsToothPositionsAndPicking() {
+        for (primary in listOf(false, true)) {
+            val sites = blank.sites(primary, ViewMode.BOTH, null)
+            val detailed = model(sites, ViewMode.BOTH)
+            val moving = model(sites, ViewMode.BOTH, moving = true)
+            assertTrue(moving.meshes.sumOf { it.indices.size } < detailed.meshes.sumOf { it.indices.size } / 2)
+            val stillFrame = DentalRenderer(detailed).render(Camera(), 420, 380, emptySet())
+            val motionFrame = DentalRenderer(moving, fit = detailed).render(Camera(), 420, 380, emptySet())
+            assertEquals(stillFrame.centers, motionFrame.centers)
+            for ((fdi, point) in motionFrame.centers) {
+                assertEquals(fdi, motionFrame.pick(point.x, point.y))
+            }
+        }
+    }
+
     @Test fun hiddenSitesAndReplacementsFollowTheExam() {
         val chart = ChartDraft(blank).add(setOf(18), Finding(Condition.IMPACTED))
             .add(setOf(21), Finding(Condition.MISSING)).add(setOf(11), Finding(Condition.EXTRACTED))

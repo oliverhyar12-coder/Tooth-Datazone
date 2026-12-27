@@ -32,7 +32,6 @@ import com.datazone.tooth.presentation.theme.BrandInk
 import com.datazone.tooth.presentation.theme.ToothTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.crypto.Cipher
-import kotlinx.coroutines.delay
 
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
@@ -66,7 +65,7 @@ class MainActivity : FragmentActivity() {
                 LocalSaveableStateRegistry provides null,
                 LocalTextInteraction provides session::touch,
             ) {
-                DocumentHost(session::lock) { ToothApp(session, available, { session.requestBiometric(::showPrompt) }, savedInstanceState == null) { session.requestSetup(it, ::showPrompt) } }
+                DocumentHost(session::lock) { ToothApp(session, available, { session.requestBiometric(::showPrompt) }) { session.requestSetup(it, ::showPrompt) } }
             }
         }
     }
@@ -108,15 +107,10 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable
-fun ToothApp(session: SessionViewModel, available: Boolean, biometric: () -> Unit, animate: Boolean = true, setupBiometric: ((com.datazone.tooth.domain.Clinic) -> Unit)? = null) {
+fun ToothApp(session: SessionViewModel, available: Boolean, biometric: () -> Unit, setupBiometric: ((com.datazone.tooth.domain.Clinic) -> Unit)? = null) {
     val gate by session.gate.collectAsStateWithLifecycle()
     val busy by session.busy.collectAsStateWithLifecycle()
     val message by session.message.collectAsStateWithLifecycle()
-    var splash by remember { mutableStateOf(animate) }
-    LaunchedEffect(Unit) {
-        if (splash && android.animation.ValueAnimator.areAnimatorsEnabled()) delay(220)
-        splash = false
-    }
     val open = gate as? Gate.Open
     ToothTheme(open?.preferences?.theme ?: ThemeMode.SYSTEM) {
         Surface(
@@ -124,7 +118,7 @@ fun ToothApp(session: SessionViewModel, available: Boolean, biometric: () -> Uni
             color = colors.background,
         ) {
             when {
-                splash || gate == Gate.Starting -> Splash()
+                gate == Gate.Starting -> Splash()
                 open != null -> Workspace(open, session, busy, message, available, biometric)
                 else -> PremiumBackground { Welcome(
                     gate, busy, message, available, session::setup, session::login, biometric, session::refresh, setupBiometric,

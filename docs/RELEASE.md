@@ -1,6 +1,6 @@
 # Installation, signing and recovery
 
-Tooth Data Zone 1.0.0-rc.4 is a release candidate for acceptance testing. Use fictional data. Clinical deployment requires an approved signing identity, a release security review, tested backup recovery, clinical validation and a device management policy.
+Tooth Data Zone 1.0.0-rc.5 is a release candidate for acceptance testing. Use fictional data. Clinical deployment requires an approved signing identity, a release security review, tested backup recovery, clinical validation and a device management policy.
 
 ## Get an evaluation build
 

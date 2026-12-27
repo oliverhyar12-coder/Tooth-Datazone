@@ -68,7 +68,7 @@ internal fun ModelSwitch(viewport: ModelViewport) {
 
 @Composable
 internal fun ModelZoom(viewport: ModelViewport) {
-    val zoom = viewport.camera.zoom
+    val zoom by remember(viewport) { derivedStateOf { viewport.camera.zoom } }
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton({ viewport.camera = viewport.camera.move(.8f) }, enabled = zoom > 1f) {
             Glyph(R.drawable.ic_zoom_out, description = "Zoom out")
@@ -100,6 +100,7 @@ internal fun ModelPanel(
     chart: Chart, viewport: ModelViewport, selection: Selection, select: (Int) -> Unit,
     clear: () -> Unit, inspect: () -> Unit, modifier: Modifier,
 ) {
+    val front by remember(viewport) { derivedStateOf { viewport.camera.yaw == 0f } }
     val dentition = chart.exam.dentition
     val focus = selection.focused?.let(Tooth::require)
     LaunchedEffect(focus) { viewport.reveal(focus) }
@@ -142,7 +143,7 @@ internal fun ModelPanel(
                 else "Tap a tooth  ·  Drag to turn  ·  Pinch to zoom"
             Text(caption, style = type.labelLarge, color = BrandGold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (view == ViewMode.SINGLE) "Illustrative anatomy  ·  Drag to turn"
-                else if (viewport.camera.yaw == 0f) "Patient’s right on left  ·  Illustrative model"
+                else if (front) "Patient’s right on left  ·  Illustrative model"
                 else "Rotated view  ·  Illustrative model", style = type.bodySmall, color = Color(0xFFE3E6EC))
         }
     }

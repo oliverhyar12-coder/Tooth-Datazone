@@ -73,12 +73,16 @@ class PatientsViewModel(
         observe { patients.stats(month).combine(patients.recent(), ::Overview) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000), Load.Reading)
 
-    val results = query.combine(today) { criteria, _ -> criteria }.flatMapLatest { filter ->
-        observe {
-            flow {
-                // Cancel obsolete searches before touching the encrypted database.
-                if (filter.text.isNotBlank() && filter.after == null) delay(140)
-                emitAll(patients.patients(filter.copy(limit = filter.limit + 1)).distinctUntilChanged())
+    val results = query.flatMapLatest { filter ->
+        // Only age and registration-date filters need a fresh query at midnight.
+        val dates = if (filter.filters.children || filter.filters.thisMonth) today else flowOf(Unit)
+        dates.flatMapLatest {
+            observe {
+                flow {
+                    // Cancel obsolete searches before touching the encrypted database.
+                    if (filter.text.isNotBlank() && filter.after == null) delay(140)
+                    emitAll(patients.patients(filter.copy(limit = filter.limit + 1)).distinctUntilChanged())
+                }
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(3000), Load.Reading)
