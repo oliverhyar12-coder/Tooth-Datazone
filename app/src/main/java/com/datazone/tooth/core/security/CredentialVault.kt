@@ -82,14 +82,20 @@ class CredentialVault @Inject constructor(
             writeUTF(clinic.phone)
             writeUTF(clinic.address)
         }
-        val record = Record(
-            salt, if (pin == null) byteArrayOf() else encryptor(pinKey(pin, salt)).seal(secret),
-            biometric = if (pin == null) checkNotNull(biometric).seal(secret) else byteArrayOf(),
-            pendingClinic = encryptor(SecretKeySpec(secret, "AES")).seal(profile),
-        )
-        profile.fill(0)
-        write(record, create = true)
-        return secret
+        return try {
+            val record = Record(
+                salt, if (pin == null) byteArrayOf() else encryptor(pinKey(pin, salt)).seal(secret),
+                biometric = if (pin == null) checkNotNull(biometric).seal(secret) else byteArrayOf(),
+                pendingClinic = encryptor(SecretKeySpec(secret, "AES")).seal(profile),
+            )
+            write(record, create = true)
+            secret
+        } catch (failure: Throwable) {
+            secret.fill(0)
+            throw failure
+        } finally {
+            profile.fill(0)
+        }
     }
 
     @Synchronized
@@ -124,18 +130,17 @@ class CredentialVault @Inject constructor(
             write(record.copy(attempts = completed))
             throw PinRejected(completed.remainingMillis(now()))
         }
-        write(record.copy(attempts = Attempts()))
-        return secret
+        return finishUnlock(record, secret)
     }
 
     @Synchronized
-    fun changePin(old: String, new: String) {
+    fun changePin(old: String, new: String): Boolean {
         require(old != new && pinError(new, new) == null)
         val secret = unlock(old)
         try {
             val salt = randomBytes(16)
             write(Record(salt, encryptor(pinKey(new, salt)).seal(secret)))
-            keys.forgetBiometric()
+            return retireBiometricKey()
         } finally {
             secret.fill(0)
         }
@@ -158,8 +163,7 @@ class CredentialVault @Inject constructor(
     fun unlock(cipher: Cipher): ByteArray {
         val record = read()
         val secret = cipher.open(record.biometric)
-        write(record.copy(attempts = Attempts()))
-        return secret
+        return finishUnlock(record, secret)
     }
 
     @Synchronized
@@ -193,11 +197,28 @@ class CredentialVault @Inject constructor(
     }
 
     @Synchronized
-    fun disableBiometric() {
+    fun disableBiometric(): Boolean {
         val record = read()
         check(record.wrapped.isNotEmpty())
         write(record.copy(biometric = byteArrayOf()))
+        return retireBiometricKey()
+    }
+
+    // The authenticated vault has already committed the change and discarded the
+    // old biometric envelope. A Keystore cleanup failure cannot roll that back.
+    private fun retireBiometricKey(): Boolean = try {
         keys.forgetBiometric()
+        true
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun finishUnlock(record: Record, secret: ByteArray): ByteArray = try {
+        write(record.copy(attempts = Attempts()))
+        secret
+    } catch (failure: Throwable) {
+        secret.fill(0)
+        throw failure
     }
 
     private fun pack(block: DataOutputStream.() -> Unit): ByteArray = ByteArrayOutputStream().use {

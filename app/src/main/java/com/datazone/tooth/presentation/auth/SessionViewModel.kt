@@ -176,10 +176,11 @@ class SessionViewModel @Inject constructor(
 
     fun changePin(old: String, new: String) = action {
         if (session == null) return@action
-        withContext(Dispatchers.IO) { gateway.vault.changePin(old, new) }
+        val cleaned = withContext(Dispatchers.IO) { gateway.vault.changePin(old, new) }
         setBiometric(false)
         lock()
-        _message.value = "PIN changed. Unlock with your new PIN."
+        _message.value = if (cleaned) "PIN changed. Unlock with your new PIN."
+            else "PIN changed. Use the new PIN. Biometric unlock is off, but Android couldn’t remove the unused key."
     }
 
     fun requestSetup(profile: Clinic, show: (Cipher, BiometricPurpose) -> Unit) = action {
@@ -264,8 +265,9 @@ class SessionViewModel @Inject constructor(
 
     fun disableBiometric() = action {
         if (session == null) return@action
-        withContext(Dispatchers.IO) { gateway.vault.disableBiometric() }
+        val cleaned = withContext(Dispatchers.IO) { gateway.vault.disableBiometric() }
         setBiometric(false)
+        if (!cleaned) _message.value = "Biometric unlock is off, but Android couldn’t remove the unused key."
     }
 
     private fun setBiometric(enabled: Boolean) {

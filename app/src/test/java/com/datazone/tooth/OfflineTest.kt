@@ -149,6 +149,39 @@ class OfflineTest {
         Unit
     }
 
+    private fun await(condition: () -> Boolean) {
+        val main = Shadows.shadowOf(Looper.getMainLooper())
+        repeat(600) {
+            main.idle()
+            if (condition()) return
+            Thread.sleep(25)
+        }
+        fail("Session transition timed out")
+    }
+
+    @Test fun aFailedBiometricKeyCleanupDoesNotHideACommittedPinChange() {
+        val gateway = gateway()
+        runBlocking {
+            gateway.setup(clinic, pin).use { it.enableBiometric(gateway.vault, gateway.vault.prepareBiometric(true)) }
+        }
+        val session = SessionViewModel(gateway, PatientSortStore(context))
+        await { session.gate.value is Gate.Locked && !session.busy.value }
+        session.login(pin)
+        await { session.gate.value is Gate.Open && !session.busy.value }
+        keys.failCleanup = true
+        val replacement = pin.reversed()
+        session.changePin(pin, replacement)
+        await { !session.busy.value }
+        assertFalse((session.gate.value as Gate.Locked).biometric)
+        assertTrue(session.message.value!!.contains("PIN changed"))
+        assertTrue(session.message.value!!.contains("unused key"))
+        assertThrows(PinRejected::class.java) { gateway.vault.unlock(pin) }
+        assertFalse(gateway.status()!!.biometric)
+        runBlocking {
+            gateway.login(replacement).use { assertEquals(clinic, it.clinic.observeClinic().first()) }
+        }
+    }
+
     @Test fun restartRequiresLoginAndInactivityClearsTheOpenSession() {
         runBlocking {
             gateway().setup(clinic, pin).use {
@@ -156,14 +189,6 @@ class OfflineTest {
             }
         }
         val main = Shadows.shadowOf(Looper.getMainLooper())
-        fun await(condition: () -> Boolean) {
-            repeat(600) {
-                main.idle()
-                if (condition()) return
-                Thread.sleep(25)
-            }
-            fail("Session transition timed out")
-        }
         val session = SessionViewModel(gateway(), PatientSortStore(context))
         await { session.gate.value is Gate.Locked && !session.busy.value }
         session.login(pin)
@@ -195,10 +220,13 @@ class OfflineTest {
 }
 
 internal class TestDeviceKeys : DeviceKeys {
+    var failCleanup = false
     private val device = SecretKeySpec(randomBytes(32), "AES")
     private var bio = SecretKeySpec(randomBytes(32), "AES")
     fun replaceBiometricKey() { bio = SecretKeySpec(randomBytes(32), "AES") }
     override fun vault(create: Boolean): SecretKey = device
     override fun biometric(create: Boolean): SecretKey = bio
-    override fun forgetBiometric() = Unit
+    override fun forgetBiometric() {
+        if (failCleanup) throw java.security.KeyStoreException()
+    }
 }

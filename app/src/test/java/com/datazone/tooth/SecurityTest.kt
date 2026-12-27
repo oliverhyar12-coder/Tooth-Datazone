@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.datazone.tooth.core.security.ProtectedDocument
+import com.datazone.tooth.core.security.PrivateState
 import com.datazone.tooth.data.database.ToothDatabase
 import com.datazone.tooth.data.repository.*
 import com.datazone.tooth.domain.*
@@ -26,6 +27,32 @@ class SecurityTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private fun database() = Room.inMemoryDatabaseBuilder(context, ToothDatabase::class.java).build()
     private val profile = PatientInfo("Test Patient", "1998-05-05", phone = "2025550139")
+
+    @Test fun privateStateBindsItsPurposeAndRejectsOversizedOrTruncatedFiles() {
+        val dir = context.noBackupFilesDir
+        val keys = TestDeviceKeys()
+        val first = PrivateState(dir, "qa-rule", keys)
+        val other = PrivateState(dir, "qa-times", keys)
+        val value = UUID.randomUUID().toString()
+        try {
+            first.save(value)
+            assertEquals(value, first.read())
+            val encrypted = java.io.File(dir, "qa-rule").readBytes()
+            assertFalse(encrypted.decodeToString().contains(value))
+            val wrongFile = java.io.File(dir, "qa-times")
+            wrongFile.writeBytes(encrypted)
+            assertTrue(runCatching { other.read() }.isFailure)
+            wrongFile.writeBytes(encrypted.copyOf(5))
+            assertTrue(runCatching { other.read() }.isFailure)
+            java.io.RandomAccessFile(wrongFile, "rw").use { it.setLength(9L * 1024 * 1024) }
+            assertTrue(runCatching { other.read() }.exceptionOrNull() is IllegalStateException)
+            assertEquals(value, first.read())
+        } finally {
+            first.clear()
+            other.clear()
+        }
+        assertNull(first.read())
+    }
 
     @Test fun exportedDataRequiresPassphraseAndAuthenticatesCiphertext() = runBlocking {
         val phrase = UUID.randomUUID().toString()
