@@ -46,6 +46,9 @@ class LocalPatientRepository(private val database: ToothDatabase) : PatientRepos
                 throw StalePatient()
             }
             val row = info.normalized().toRow(existing)
+            if (existing.birthDate != row.birthDate && database.dental().hasExamBefore(id, row.birthDate)) {
+                throw BirthDateAfterExam()
+            }
             if (existing.nameKey != row.nameKey || existing.birthDate != row.birthDate ||
                 existing.emailKey != row.emailKey || existing.phoneDigits != row.phoneDigits
             ) {

@@ -301,6 +301,24 @@ class LayoutTest {
         awaitText("Archive is empty")
     }
 
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun archiveRequiresTheExactPatientVersionThatOpenedTheDialog() {
+        workspace(ThemeMode.LIGHT)
+        ui.onNodeWithText("Casey Sample").performScrollTo().performClick()
+        awaitText("Archive")
+        ui.onNodeWithText("Archive").performClick()
+        awaitText("Archive patient?")
+        val patients = LocalPatientRepository(database)
+        runBlocking {
+            val original = patients.find(1).first()!!
+            patients.edit(1, original.info.copy(name = "Updated Sample"))
+        }
+        awaitText("Updated Sample")
+        ui.onAllNodesWithText("Archive").onLast().performClick()
+        awaitText("This record changed. Reopen the patient before making further changes.")
+        assertTrue(runBlocking { patients.find(1).first()!!.archived == false })
+    }
+
     private fun openChart(mode: Dentition, theme: ThemeMode) {
         workspace(theme)
         runBlocking {

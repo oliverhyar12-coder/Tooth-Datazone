@@ -168,6 +168,8 @@ class PatientsViewModel(
                 throw cancel
             } catch (warning: PotentialDuplicates) {
                 _duplicates.value = warning.matches
+            } catch (_: BirthDateAfterExam) {
+                _error.value = "An examination predates this birth date. Check the date and patient record."
             } catch (_: StalePatient) {
                 _error.value = "This record changed. Reopen the patient before making further changes."
             } catch (_: Exception) {

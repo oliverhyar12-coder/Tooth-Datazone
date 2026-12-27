@@ -43,6 +43,19 @@ class DentalDataTest {
 
     @After fun close() = db.close()
 
+    @Test fun birthDateCorrectionCannotMovePastAnExistingExam() = runBlocking {
+        val original = patients.find(1).first()!!
+        val error = runCatching {
+            patients.edit(1, original.info.copy(birthDate = today.plusDays(1).toString()))
+        }.exceptionOrNull()
+        assertTrue(error is com.datazone.tooth.domain.BirthDateAfterExam)
+        assertEquals(original, patients.find(1).first())
+        assertEquals(1, db.care().events(1, 5).first().size)
+        patients.edit(1, original.info.copy(birthDate = today.toString()))
+        assertEquals(today.toString(), patients.find(1).first()!!.info.birthDate)
+        assertEquals(exam, repo.exams(1).first().single())
+    }
+
     @Test fun previousChartsStayIndependentAndSameDayExamsAreOrdered() = runBlocking {
         repo.save(1, exam.id, 0, listOf(Change(55, caries), Change(16, caries)))
         val new = repo.create(1, today, Dentition.PERMANENT, "")

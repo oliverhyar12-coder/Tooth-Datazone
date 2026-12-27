@@ -33,7 +33,7 @@ fun PatientRecord(
     val error by vm.error.collectAsStateWithLifecycle()
     val today by vm.today.collectAsStateWithLifecycle()
     var section by rememberSaveable(id) { mutableStateOf(ProfileSection.OVERVIEW) }
-    var confirm by remember(id) { mutableStateOf(false) }
+    var confirm by remember(id) { mutableStateOf<Patient?>(null) }
     when (val result = record) {
         Load.Reading -> Loading()
         Load.Failed -> ReadError(vm::retry)
@@ -58,7 +58,7 @@ fun PatientRecord(
                             Text("Patients")
                         }
                     } else Text("Patient profile", style = type.titleMedium, color = colors.onSurfaceVariant)
-                    TextButton({ confirm = true }, enabled = !saving) {
+                    TextButton({ confirm = patient }, enabled = !saving) {
                         Glyph(if (patient.archived) R.drawable.ic_archive_restore else R.drawable.ic_archive, 18.dp)
                         Spacer(Modifier.width(8.dp))
                         Text(action)
@@ -167,19 +167,18 @@ fun PatientRecord(
                 if (section == ProfileSection.NOTES) Attachments(patient)
                 RecordHistory(patient)
             }
-            if (confirm) AlertDialog(
-                onDismissRequest = { confirm = false },
-                title = { Text("$action patient?") },
-                text = {
-                    Text(info.name + " (" + patientNumber(id) + ") " + if (patient.archived)
+            // Keep the exact version the dentist chose, even if Room emits a fresh profile.
+            confirm?.let { captured ->
+                val verb = if (captured.archived) "Restore" else "Archive"
+                GlassDialog("$verb patient?", { confirm = null }, verb, busy = saving, confirm = {
+                    confirm = null
+                    vm.archive(captured)
+                }) {
+                    Text(captured.info.name + " (" + patientNumber(captured.id) + ") " + if (captured.archived)
                         "will return to the active register." else
                         "will move to the archive. All details and notes will be kept.")
-                },
-                confirmButton = {
-                    TextButton({ confirm = false; vm.archive(patient) }, enabled = !saving) { Text(action) }
-                },
-                dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } },
-            )
+                }
+            }
         }
     }
 }

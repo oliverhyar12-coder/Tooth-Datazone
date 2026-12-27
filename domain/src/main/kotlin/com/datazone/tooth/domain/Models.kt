@@ -102,6 +102,7 @@ data class DuplicateMatch(val patient: PatientSummary, val reasons: Set<MatchRea
 // Keep identifying details out of exception messages.
 class PotentialDuplicates(val matches: List<DuplicateMatch>) : Exception()
 class StalePatient : Exception()
+class BirthDateAfterExam : Exception()
 
 enum class SortOrder(val label: String) {
     NEWEST("Newest first"), NAME("Name A–Z"), OLDEST("Oldest first"), UPDATED("Last updated")
