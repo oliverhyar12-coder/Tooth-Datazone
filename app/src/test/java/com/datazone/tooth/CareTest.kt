@@ -3,6 +3,7 @@ package com.datazone.tooth
 import android.app.Application
 import android.content.Context
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.datazone.tooth.data.database.Entry
 import com.datazone.tooth.data.database.ToothDatabase
@@ -210,6 +211,19 @@ class CareTest {
         }
         bytes[3] = '5'.code.toByte()
         assertTrue(runCatching { ledger.backup.verify(phrase, bytes.inputStream()) }.isFailure)
+    }
+
+    @Test fun fullSizeDocumentReadsAllPartsAndDetectsAMissingMiddlePart() = runBlocking {
+        val pdf = ByteArray(CareRepository.MAX_FILE_BYTES) { (it % 241).toByte() }
+        "%PDF-1.5".toByteArray().copyInto(pdf)
+        val id = care.attach(1, "Synthetic PDF", "application/pdf", pdf)
+        assertArrayEquals(pdf, care.read(1, id))
+        db.withTransaction {
+            db.openHelper.writableDatabase.execSQL(
+                "DELETE FROM clinical_file_parts WHERE fileId=? AND position=2", arrayOf(id))
+        }
+        assertTrue(runCatching { care.read(1, id) }.isFailure)
+        assertTrue(runCatching { care.read(2, id) }.isFailure)
     }
 
     @Test fun attachmentAndTreatmentSurviveEncryptedRotation() = runBlocking {

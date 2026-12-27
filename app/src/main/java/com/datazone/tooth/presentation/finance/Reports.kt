@@ -165,8 +165,14 @@ class LocalPrint(private val title: String, private val bytes: ByteArray) : Prin
     private val worker = Executors.newSingleThreadExecutor()
 
     fun launch(context: Context) {
-        context.getSystemService(PrintManager::class.java).print(title, this,
-            PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build())
+        try {
+            checkNotNull(context.getSystemService(PrintManager::class.java).print(title, this,
+                PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build()))
+        } catch (failure: Exception) {
+            // Android may never call onFinish if no print service accepts the job.
+            onFinish()
+            throw failure
+        }
     }
 
     override fun onLayout(old: PrintAttributes?, new: PrintAttributes, signal: CancellationSignal,
@@ -191,7 +197,8 @@ class LocalPrint(private val title: String, private val bytes: ByteArray) : Prin
         }
     }
 
-    override fun onFinish() {
+    @Synchronized override fun onFinish() {
+        if (worker.isShutdown) return
         worker.execute { bytes.fill(0) }
         worker.shutdown()
     }

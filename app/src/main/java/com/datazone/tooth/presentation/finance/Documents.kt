@@ -3,7 +3,6 @@ package com.datazone.tooth.presentation.finance
 import android.app.Activity
 import android.content.ContentResolver
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,6 +19,7 @@ import com.datazone.tooth.core.security.ProtectedDocument
 import com.datazone.tooth.core.security.strongPassphrase
 import com.datazone.tooth.data.repository.BackupAction
 import com.datazone.tooth.data.repository.BackupSchedule
+import com.datazone.tooth.data.repository.CareRepository
 import com.datazone.tooth.data.repository.FinanceRepository
 import com.datazone.tooth.core.util.*
 import com.datazone.tooth.data.database.*
@@ -105,49 +105,6 @@ fun DocumentHost(lock: () -> Unit, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDocuments provides bridge, content = content)
 }
 
-private fun readBounded(input: java.io.InputStream): ByteArray {
-    val limit = com.datazone.tooth.data.repository.CareRepository.MAX_FILE_BYTES
-    val result = ByteArrayOutputStream()
-    val buffer = ByteArray(16384)
-    while (true) {
-        val count = input.read(buffer)
-        if (count == -1) break
-        require(result.size() + count <= limit)
-        result.write(buffer, 0, count)
-    }
-    return result.toByteArray()
-}
-
-private fun clinicalMime(bytes: ByteArray): String {
-    if (bytes.take(5).toByteArray().decodeToString() == "%PDF-") return "application/pdf"
-    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-    check(options.outWidth in 1..32768 && options.outHeight in 1..32768)
-    return checkNotNull(options.outMimeType).also { check(it in setOf("image/jpeg", "image/png")) }
-}
-
-private fun receiptImage(resolver: ContentResolver, uri: Uri): ByteArray {
-    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    resolver.openInputStream(uri)!!.use { BitmapFactory.decodeStream(it, null, options) }
-    check(options.outWidth > 0 && options.outHeight > 0)
-    while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize.coerceAtLeast(1) > 1500) {
-        options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
-    }
-    options.inJustDecodeBounds = false
-    val bitmap = resolver.openInputStream(uri)!!.use { checkNotNull(BitmapFactory.decodeStream(it, null, options)) }
-    return try {
-        val bytes = ByteArrayOutputStream()
-        for (quality in listOf(86, 72, 55)) {
-            bytes.reset()
-            check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, bytes))
-            if (bytes.size() <= 700000) break
-        }
-        bytes.toByteArray()
-    } finally {
-        bitmap.recycle()
-    }
-}
-
 @Composable
 fun DocumentConfirmation(clinic: Clinic) {
     val documents = LocalDocuments.current
@@ -189,8 +146,12 @@ fun DocumentConfirmation(clinic: Clinic) {
                             val files = context.contentResolver
                             when (job.task) {
                                 Operation.ADD_FILE -> {
-                                    val bytes = files.openInputStream(uri)!!.use { readBounded(it) }
-                                    repo.care.attach(job.patient, label, clinicalMime(bytes), bytes)
+                                    val bytes = files.openInputStream(uri)!!.use { it.readBounded(CareRepository.MAX_FILE_BYTES) }
+                                    try {
+                                        repo.care.attach(job.patient, label, clinicalMime(bytes), bytes)
+                                    } finally {
+                                        bytes.fill(0)
+                                    }
                                     "Clinical file attached"
                                 }
                                 Operation.RESTORE -> {
@@ -203,7 +164,12 @@ fun DocumentConfirmation(clinic: Clinic) {
                                     "Verified · ${proof.patients} patients · ${proof.entries} ledger entries"
                                 }
                                 Operation.IMAGE -> {
-                                    repo.attach(job.id, job.revision, receiptImage(files, uri))
+                                    val jpeg = files.openInputStream(uri)!!.use(::receiptImage)
+                                    try {
+                                        repo.attach(job.id, job.revision, jpeg)
+                                    } finally {
+                                        jpeg.fill(0)
+                                    }
                                     "Receipt attached"
                                 }
                                 Operation.BACKUP, Operation.SNAPSHOT -> {
@@ -232,6 +198,9 @@ fun DocumentConfirmation(clinic: Clinic) {
                         throw cancel
                     } catch (_: Exception) {
                         error = when (job.task) {
+                            Operation.IMAGE -> "Couldn’t attach this receipt. Choose a readable image up to 16 MiB and check the expense is still current."
+                            Operation.ADD_FILE -> "Check the patient, label and file. Choose a JPEG, PNG or PDF up to 8 MiB."
+                            Operation.PRINT -> "Couldn’t start printing. Check your print service and reopen the payment."
                             Operation.RESTORE -> "Restore failed. Check the passphrase, file and empty clinic requirement."
                             Operation.VERIFY -> "Couldn’t verify this backup. Check the file and passphrase. Keep your earlier copies."
                             else -> "Couldn’t finish. Check the file and available storage. Discard any incomplete export."
@@ -247,7 +216,7 @@ fun DocumentConfirmation(clinic: Clinic) {
             Operation.PRINT -> Text("Send payment #${job.id} to Android printing? A trusted print service is required. A print spool or saved PDF may keep a readable copy.")
             Operation.BACKUP -> Text("Use 16–256 characters with at least 8 different characters. Keep the passphrase separately to recover the clinic, images and clinical history.")
             Operation.RESTORE -> Text("Restore into a new, empty clinic. This replaces clinic details and preferences and keeps this installation’s unlock credentials.")
-            Operation.IMAGE -> Text("Save the selected receipt with expense #${job.id} in encrypted storage?")
+            Operation.IMAGE -> Text("Save this receipt with expense #${job.id} in encrypted storage? Choose an image up to 16 MiB.")
             Operation.ADD_FILE -> {
                 Live(job.patient, read = { vm.patients.find(job.patient) }) { person ->
                     if (person == null || person.archived) Text("Patient unavailable.")

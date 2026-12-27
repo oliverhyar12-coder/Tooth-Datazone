@@ -1,6 +1,5 @@
 package com.datazone.tooth.presentation.patients
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -202,14 +201,7 @@ internal fun Attachments(patient: Patient) {
         GlassDialog(file.label, { preview = null }) {
             Text("Sampled preview. Check the original for clinical detail and orientation.", style = type.bodySmall)
             Live(id, file.id, read = { flow {
-                val bytes = care.read(id, file.id)
-                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                check(options.outWidth in 1..32768 && options.outHeight in 1..32768)
-                options.inSampleSize = 1
-                while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize > 2048) options.inSampleSize *= 2
-                options.inJustDecodeBounds = false
-                emit(checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)).asImageBitmap())
+                emit(decodePreview(care.read(id, file.id), 2048).asImageBitmap())
             }.flowOn(Dispatchers.IO) }) { image -> Image(image, file.label, Modifier.fillMaxWidth()) }
         }
     }

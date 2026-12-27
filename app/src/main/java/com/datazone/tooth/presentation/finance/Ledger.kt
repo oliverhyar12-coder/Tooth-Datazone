@@ -1,6 +1,5 @@
 package com.datazone.tooth.presentation.finance
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -223,8 +222,7 @@ fun FinanceSheets(vm: FinanceViewModel, clinic: Clinic) {
             is Sheet.Receipt -> GlassDialog("Expense receipt", close) {
                 Live(sheet.imageId, read = {
                     flow {
-                        val bytes = vm.repo.image(sheet.imageId)
-                        emit(checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)).asImageBitmap())
+                        emit(decodePreview(vm.repo.image(sheet.imageId), 1500).asImageBitmap())
                     }.flowOn(Dispatchers.IO)
                 }) { bitmap -> Image(bitmap, "Receipt image", Modifier.fillMaxWidth().heightIn(max = 700.dp)) }
             }

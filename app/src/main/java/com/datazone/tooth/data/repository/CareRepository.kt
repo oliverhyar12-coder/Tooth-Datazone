@@ -101,7 +101,12 @@ class CareRepository(private val db: ToothDatabase) {
         // Smaller than an Android CursorWindow and an authenticated backup frame.
         val chunk = FILE_CHUNK_BYTES
         for (start in content.indices step chunk) {
-            dao.part(FilePart(id, start / chunk, content.copyOfRange(start, minOf(start + chunk, content.size))))
+            val part = content.copyOfRange(start, minOf(start + chunk, content.size))
+            try {
+                dao.part(FilePart(id, start / chunk, part))
+            } finally {
+                part.fill(0)
+            }
         }
         dao.audit(RecordEvent(patientId = patient, action = "Attached file #$id", detail = name))
         id
@@ -111,13 +116,29 @@ class CareRepository(private val db: ToothDatabase) {
         val file = requireNotNull(dao.file(patient, id))
         require(!file.archived && file.size in 1..MAX_FILE_BYTES)
         val result = ByteArray(file.size)
-        var offset = 0
-        for (bytes in dao.chunks(id)) {
-            bytes.copyInto(result, offset)
-            offset += bytes.size
+        // Stream one part at a time on the Room transaction thread. An 8 MiB
+        // attachment must not also materialize as another 8 MiB list of blobs.
+        try {
+            var offset = 0
+            dao.chunks(id).use { cursor ->
+                while (cursor.moveToNext()) {
+                    check(cursor.getLong(0) == cursor.position.toLong())
+                    val bytes = cursor.getBlob(1)
+                    try {
+                        check(bytes.size in 1..minOf(FILE_CHUNK_BYTES, file.size - offset))
+                        bytes.copyInto(result, offset)
+                        offset += bytes.size
+                    } finally {
+                        bytes.fill(0)
+                    }
+                }
+            }
+            check(offset == file.size)
+            result
+        } catch (failure: Throwable) {
+            result.fill(0)
+            throw failure
         }
-        check(offset == file.size)
-        result
     }
 
     suspend fun archive(patient: Long, id: Long, archive: Boolean) = db.withTransaction {

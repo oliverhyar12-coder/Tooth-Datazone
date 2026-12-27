@@ -103,8 +103,8 @@ interface CareDao {
     fun files(patient: Long, archived: Boolean, limit: Int): Flow<List<ClinicalFile>>
     @Query("SELECT * FROM clinical_files WHERE patientId=:patient AND id=:id")
     suspend fun file(patient: Long, id: Long): ClinicalFile?
-    @Query("SELECT bytes FROM clinical_file_parts WHERE fileId=:id ORDER BY position")
-    suspend fun chunks(id: Long): List<ByteArray>
+    @Query("SELECT position,bytes FROM clinical_file_parts WHERE fileId=:id ORDER BY position")
+    fun chunks(id: Long): android.database.Cursor
     @Query("UPDATE clinical_files SET archived=:archive WHERE patientId=:patient AND id=:id AND archived!=:archive")
     suspend fun archive(patient: Long, id: Long, archive: Boolean): Int
 
