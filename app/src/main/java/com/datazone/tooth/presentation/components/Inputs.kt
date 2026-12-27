@@ -1,12 +1,15 @@
 package com.datazone.tooth.presentation.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -21,6 +24,19 @@ import com.datazone.tooth.domain.errors
 
 // IME edits may arrive without a touch or hardware key event on this Activity.
 val LocalTextInteraction = staticCompositionLocalOf<() -> Unit> { {} }
+
+@Composable
+internal fun LabeledSwitch(label: String, checked: Boolean, change: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(checked, role = Role.Switch, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked, onCheckedChange = null)
+    }
+}
 
 @Composable
 fun GlassTextField(

@@ -601,6 +601,66 @@ class LayoutTest {
     }
 
     @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun changingPatientNeverTransfersAVisitReason() {
+        workspace(ThemeMode.DARK, more = true)
+        ui.onNodeWithText("Schedule").performClick()
+        awaitText("New appointment")
+        ui.onNodeWithText("New appointment").performClick()
+        val first = "Casey Sample  ·  TD-000004"
+        awaitText(first)
+        ui.onNodeWithText(first).performClick()
+        ui.onNodeWithText("Reason").performScrollTo().performTextInput("First patient only")
+        ui.onNodeWithText("Change").performScrollTo().performClick()
+        ui.onNodeWithText("Change patient?").assertExists()
+        ui.onNodeWithText("Clear details").performClick()
+        val next = "Avery Sample  ·  TD-000003"
+        awaitText(next)
+        ui.onNodeWithText(next).performScrollTo().performClick()
+        ui.onNodeWithText("First patient only").assertDoesNotExist()
+        ui.onNodeWithText("Reason").performScrollTo().performTextInput("Second visit")
+        ui.onNodeWithText("Save").performClick()
+        awaitText("Second visit")
+        runBlocking {
+            val repo = FinanceRepository(database)
+            assertTrue(repo.visits(4).first().isEmpty())
+            assertTrue(repo.visits(3).first().single().visit.reason == "Second visit")
+        }
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun changingPatientClearsInvoiceDraftAndCancellingKeepsIt() {
+        workspace(ThemeMode.LIGHT, more = true)
+        ui.onNodeWithText("Finance").performClick()
+        awaitText("Search transactions")
+        ui.onAllNodesWithText("Invoice").onFirst().performClick()
+        val first = "Casey Sample  ·  TD-000004"
+        awaitText(first)
+        ui.onNodeWithText(first).performClick()
+        ui.onNodeWithText("Treatment cost (USD)").performScrollTo().performTextInput("82.75")
+        ui.onNodeWithText("Description").performScrollTo().performTextInput("First invoice draft")
+        ui.onNodeWithText("Change").performScrollTo().performClick()
+        ui.onNodeWithText("Clear billing details?").assertExists()
+        ui.onAllNodesWithText("Cancel").onLast().performClick()
+        ui.onNodeWithText("First invoice draft").assertExists()
+        ui.onNodeWithText("Change").performScrollTo().performClick()
+        ui.onNodeWithText("Clear details").performClick()
+        val next = "Avery Sample  ·  TD-000003"
+        awaitText(next)
+        ui.onNodeWithText(next).performScrollTo().performClick()
+        ui.onNodeWithText("82.75").assertDoesNotExist()
+        ui.onNodeWithText("First invoice draft").assertDoesNotExist()
+        ui.onNodeWithText("Treatment cost (USD)").performScrollTo().performTextInput("15.50")
+        ui.onNodeWithText("Save").performClick()
+        awaitText("Invoice #1 · Unpaid")
+        runBlocking {
+            val repo = FinanceRepository(database)
+            assertTrue(repo.invoices(4, Tender.USD).first().isEmpty())
+            val saved = repo.invoices(3, Tender.USD).first().single().entry
+            assertTrue(saved.amount == 1550L && saved.description.isEmpty())
+        }
+    }
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
     fun phoneRecordsExpenseSearchesAndBooksVisit() {
         workspace(ThemeMode.DARK)
         ui.onNodeWithText("Finance").performClick()

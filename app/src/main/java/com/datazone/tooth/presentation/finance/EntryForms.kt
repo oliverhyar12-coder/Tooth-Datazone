@@ -81,6 +81,27 @@ internal fun EntryEditor(form: Sheet.Editor, currency: Tender) {
     var category by remember { mutableStateOf(old?.category ?: if (cost) expenses.first() else services.first()) }
     var cadence by remember { mutableStateOf(old?.cadence ?: Cadence.ONCE) }
     var discard by remember { mutableStateOf(false) }
+    var changeLink by remember { mutableStateOf<Boolean?>(null) }
+
+    fun resetBilling(usePatient: Boolean) {
+        linked = usePatient
+        person = null
+        invoice = null
+        procedure = null
+        category = services.first()
+        amount = ""
+        initial = ""
+        description = ""
+        method = Method.CASH
+        date = LocalDate.now().toString()
+        changeLink = null
+    }
+    fun requestChange(usePatient: Boolean) {
+        if (procedure != null || invoice != null || description.isNotBlank() || amount.isNotBlank() ||
+            initial.isNotBlank() || category != services.first() || method != Method.CASH ||
+            date != LocalDate.now().toString()) changeLink = usePatient
+        else resetBilling(usePatient)
+    }
     val title = when {
         old != null -> "Edit ${kind.label.lowercase()} #${old.id}"
         bill -> "New invoice"
@@ -103,19 +124,14 @@ internal fun EntryEditor(form: Sheet.Editor, currency: Tender) {
         }
     }) {
         if (kind == EntryKind.INCOME && old == null && form.invoice == null && form.patient == null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Apply to a patient invoice", Modifier.weight(1f))
-                Switch(linked, { linked = it; person = null; invoice = null; amount = "" })
-            }
+            LabeledSwitch("Apply to a patient invoice", linked, ::requestChange)
         }
         if (old != null) {
             form.editing.patient?.let { Text(it + "  ·  " + patientNumber(old.patientId!!)) }
             old.invoiceId?.let { Text("Invoice #$it  ·  ${old.category}") }
         } else if (linked) {
             if (form.patient == null && form.invoice == null) PatientSelector(person) {
-                person = it
-                invoice = null
-                procedure = null
+                if (it == null) requestChange(true) else person = it
             } else Text(person!!.name + "  ·  " + patientNumber(person!!.id), style = type.titleMedium)
             person?.let { patient ->
                 if (bill) {
@@ -183,6 +199,12 @@ internal fun EntryEditor(form: Sheet.Editor, currency: Tender) {
     if (discard) GlassDialog("Discard changes?", { discard = false }, "Discard", confirm = { vm.show(null) }) {
         Text("Close without saving this entry?")
     }
+    changeLink?.let { usePatient ->
+        GlassDialog("Clear billing details?", { changeLink = null }, "Clear details",
+            confirm = { resetBilling(usePatient) }) {
+            Text("Changing the patient or payment link clears the unsaved amounts, service, date and description.")
+        }
+    }
 }
 
 internal fun LedgerRow.invoiceLabel() = "#${entry.id} · ${entry.category} · ${entry.currency.format(remaining)} due"
@@ -197,7 +219,15 @@ internal fun BookingEditor(form: Sheet.Book) {
     var duration by remember { mutableStateOf((prior?.duration ?: 30).toString()) }
     var reason by remember { mutableStateOf(prior?.reason.orEmpty()) }
     var status by remember { mutableStateOf(prior?.status ?: VisitStatus.BOOKED) }
-    GlassDialog(if (prior == null) "New appointment" else "Edit appointment", { vm.show(null) },
+    var changePatient by remember { mutableStateOf(false) }
+    var discard by remember { mutableStateOf(false) }
+    fun close() {
+        val changed = person != form.person || date != (prior?.date ?: form.date.toString()) ||
+            time != (prior?.let { timeLabel(it.start) } ?: "09:00") || duration != (prior?.duration ?: 30).toString() ||
+            reason != prior?.reason.orEmpty() || status != (prior?.status ?: VisitStatus.BOOKED)
+        if (changed) discard = true else vm.show(null)
+    }
+    GlassDialog(if (prior == null) "New appointment" else "Edit appointment", ::close,
         if (status == VisitStatus.CANCELLED) "Cancel visit" else "Save", vm.saving, vm.error, confirm = {
             vm.save("Schedule updated") {
                 val id = requireNotNull(prior?.patientId ?: person?.id) { "Choose an active patient." }
@@ -209,12 +239,26 @@ internal fun BookingEditor(form: Sheet.Book) {
         }) {
         if (prior != null) Text(form.previous.name + "  ·  " + patientNumber(prior.patientId))
         else if (form.person != null) Text(form.person.name + "  ·  " + patientNumber(form.person.id))
-        else PatientSelector(person) { person = it }
+        else PatientSelector(person) {
+            if (it == null && (reason.isNotBlank() || status != VisitStatus.BOOKED)) changePatient = true
+            else person = it
+        }
         DateField("Appointment date", date, true) { date = it }
         Paired({ GlassTextField("Start time", time, { time = it }, hint = "HH:mm") },
             { GlassTextField("Minutes", duration, { duration = it }, keyboard = KeyboardType.Number) })
         GlassTextField("Reason", reason, { reason = it })
         Options(status, VisitStatus.entries, VisitStatus::label, { status = it })
+    }
+    if (changePatient) GlassDialog("Change patient?", { changePatient = false }, "Clear details", confirm = {
+        reason = ""
+        person = null
+        status = VisitStatus.BOOKED
+        changePatient = false
+    }) {
+        Text("Keep the time slot and clear the previous patient’s reason and visit status.")
+    }
+    if (discard) GlassDialog("Discard changes?", { discard = false }, "Discard", confirm = { vm.show(null) }) {
+        Text("Close without saving this appointment?")
     }
 }
 

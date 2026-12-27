@@ -151,10 +151,7 @@ private fun Setup(busy: Boolean, message: String?, onSetup: (Clinic, String) -> 
     ClinicInputs(clinic, tried) { clinic = it }
     HorizontalDivider()
     Text("Protect your records", style = type.titleMedium)
-    if (setupBiometric != null) Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Use only strong biometrics", Modifier.weight(1f))
-        Switch(onlyBiometric, { onlyBiometric = it })
-    }
+    if (setupBiometric != null) LabeledSwitch("Use only strong biometrics", onlyBiometric) { onlyBiometric = it }
     if (onlyBiometric && setupBiometric != null) {
         Text("Changing enrollment or losing biometric access can lock you out. Create an encrypted backup after setup.")
     } else {
