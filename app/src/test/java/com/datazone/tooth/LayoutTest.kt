@@ -5,11 +5,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
-import androidx.activity.ComponentActivity
 import androidx.core.view.drawToBitmap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -52,7 +50,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LayoutTest {
-    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val ui = composeHostRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val database = Room.inMemoryDatabaseBuilder(context, ToothDatabase::class.java).build()
     private val gateway = SessionGateway(object : DatabaseFactory {
