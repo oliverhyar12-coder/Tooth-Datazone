@@ -80,7 +80,7 @@ class FinanceRepository(private val db: ToothDatabase) {
         require(item.description.safeText(true) && item.supplier.safeText() && item.category.safeText()) {
             "Remove control characters from the entry."
         }
-        require(item.amount in 1..999999999999999L && item.description.length <= 500 && item.supplier.length <= 120) {
+        require(item.amount in 1..MAX_AMOUNT && item.description.length <= 500 && item.supplier.length <= 120) {
             "Check the amount, description (500 characters) and supplier (120 characters)."
         }
         val date = LocalDate.parse(item.date)

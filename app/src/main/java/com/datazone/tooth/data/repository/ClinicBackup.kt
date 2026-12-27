@@ -2,6 +2,8 @@ package com.datazone.tooth.data.repository
 
 import android.database.Cursor
 import androidx.room.withTransaction
+import androidx.sqlite.db.SimpleSQLiteQuery
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.datazone.tooth.core.security.*
 import com.datazone.tooth.data.database.ToothDatabase
 import java.io.*
@@ -78,7 +80,7 @@ class ClinicBackup(private val database: ToothDatabase) {
                 context.ensureActive()
                 val cipher = encryptor(key)
                 cipher.updateAAD(header(index++, format))
-                val box = cipher.seal(bytes)
+                val box = try { cipher.seal(bytes) } finally { bytes.fill(0) }
                 check(box.size <= FRAME_LIMIT)
                 output.writeInt(box.size)
                 output.write(box)
@@ -124,67 +126,67 @@ class ClinicBackup(private val database: ToothDatabase) {
             val box = ByteArray(size).also { input.readFully(it) }
             return decryptor(key, box).apply { updateAAD(header(index++, format)) }.open(box)
         }
+        // Copy the schema once. Authenticating a file must not hold a Room write lock
+        // while waiting for the document provider or validating a large archive.
+        val schema = database.withTransaction {
+            val db = database.openHelper.writableDatabase
+            source.associateWith { RecoveryColumns(db, it, format == LEGACY) }
+        }
+        fun parse(destination: SupportSQLiteDatabase?): BackupProof {
+            for (table in source) {
+                check(read().decodeToString(throwOnInvalidSequence = true) == table)
+                // Upgrades can change physical column order. Only verified local names enter SQL.
+                // Even an authenticated file is untrusted. A header must fit our fixed schema.
+                val names = read().also { check(it.size <= 2048) }
+                    .decodeToString(throwOnInvalidSequence = true).split(",", limit = 64)
+                val ordered = schema.getValue(table).order(names)
+                val singleton = table == "clinic" || table == "app_settings" || table == "finance_preferences"
+                val verb = if (singleton) "INSERT OR REPLACE" else "INSERT"
+                val columns = names.joinToString(",") { "`$it`" }
+                val placeholders = names.joinToString(",") { "?" }
+                var count = 0L
+                destination?.compileStatement("$verb INTO $table ($columns) VALUES ($placeholders)").use { insert ->
+                    while (true) {
+                        val row = read()
+                        if (row.isEmpty()) break
+                        val values = try { decode(row, ordered) } finally { row.fill(0) }
+                        try {
+                            if (singleton) check(count == 0L && values[names.indexOf("id")] == 1L)
+                            if (insert != null) {
+                                SimpleSQLiteQuery.bind(insert, values)
+                                insert.execute()
+                                insert.clearBindings()
+                            }
+                            count++
+                        } finally {
+                            values.forEach { if (it is ByteArray) it.fill(0) }
+                        }
+                    }
+                }
+                when (table) {
+                    "patients" -> patients = count
+                    "entries" -> entries = count
+                    "clinic", "app_settings" -> check(count == 1L)
+                    "finance_preferences" -> if (count == 0L) {
+                        // No preference in the source means the default, even if the target selected LBP.
+                        destination?.execSQL("INSERT OR REPLACE INTO finance_preferences(id,currency) VALUES(1,'USD')")
+                    }
+                }
+            }
+            check(read().decodeToString() == "complete" && input.read() == -1)
+            context.ensureActive()
+            return BackupProof(hash.fingerprint(), patients, entries)
+        }
+        if (!apply) return@withContext parse(null)
         database.withTransaction {
             val db = database.openHelper.writableDatabase
-            if (apply) for (table in tables - setOf("clinic", "app_settings", "finance_preferences")) {
+            for (table in tables - setOf("clinic", "app_settings", "finance_preferences")) {
                 db.query("SELECT 1 FROM $table LIMIT 1").use {
                     require(!it.moveToFirst()) { "Restore requires a new clinic with no records or custom categories." }
                 }
             }
-            for (table in source) {
-                check(read().decodeToString() == table)
-                // Upgraded devices may have columns in a different physical order.
-                val names = read().decodeToString().split(",")
-                val schema = db.query("SELECT * FROM $table LIMIT 0").use { it.columnNames.toList() }
-                val expected = if (format == LEGACY && table == "patients")
-                    schema - setOf("alerts", "dentalHistory") else schema
-                check(names.size == expected.size && names.toSet() == expected.toSet())
-                val singleton = table in setOf("clinic", "app_settings", "finance_preferences")
-                val verb = if (singleton) "INSERT OR REPLACE" else "INSERT"
-                val columns = names.joinToString(",") { "`$it`" }
-                val placeholders = names.joinToString(",") { "?" }
-                var count = 0
-                while (true) {
-                    val row = read()
-                    if (row.isEmpty()) break
-                    val values = decode(row, names.size)
-                    if (singleton) check(count == 0 && values[names.indexOf("id")] == 1L)
-                    if (apply) db.execSQL("$verb INTO $table ($columns) VALUES ($placeholders)", values)
-                    count++
-                }
-                if (table == "patients") patients = count.toLong()
-                if (table == "entries") entries = count.toLong()
-                if (table == "clinic" || table == "app_settings") check(count == 1)
-            }
-            check(read().decodeToString() == "complete" && input.read() == -1)
-            val proof = BackupProof(hash.fingerprint(), patients, entries)
-            if (!apply) return@withTransaction proof
-            db.query("""SELECT f.id FROM clinical_files f LEFT JOIN clinical_file_parts p ON f.id=p.fileId
-                GROUP BY f.id HAVING f.size NOT BETWEEN 1 AND 8388608 OR COUNT(p.position)=0
-                OR MIN(p.position)!=0 OR MAX(p.position)+1!=COUNT(p.position) OR SUM(length(p.bytes))!=f.size""")
-                .use { check(!it.moveToFirst()) }
-            // The completion may be on a later exam, but never on another patient or FDI site.
-            db.query("""SELECT s.id FROM treatment_steps s
-                JOIN exam_teeth planned ON planned.id=s.toothId
-                JOIN dental_exams origin ON origin.id=planned.examId
-                LEFT JOIN clinical_conditions f ON f.changeId=s.performedId
-                LEFT JOIN dental_changes c ON c.id=f.changeId
-                LEFT JOIN exam_teeth performed ON performed.id=c.toothId
-                LEFT JOIN dental_exams visit ON visit.id=performed.examId
-                WHERE (s.stage='COMPLETED') != (s.performedId IS NOT NULL)
-                 OR (s.performedId IS NOT NULL AND
-                     (f.changeId IS NULL OR visit.patientId!=origin.patientId OR visit.examDate<origin.examDate
-                      OR planned.fdi!=performed.fdi OR f.recordType!='COMPLETED' OR f.code!=s.code))
-                LIMIT 1""").use { check(!it.moveToFirst()) }
-            db.query("""SELECT p.id FROM entries p LEFT JOIN entries bill ON p.invoiceId=bill.id
-                WHERE p.invoiceId IS NOT NULL AND (bill.id IS NULL OR p.kind!='INCOME' OR bill.kind!='CHARGE'
-                OR p.patientId IS NULL OR bill.patientId IS NOT p.patientId OR bill.currency!=p.currency
-                OR (p.archived=0 AND (bill.archived!=0 OR p.date<bill.date OR p.category!=bill.category))) LIMIT 1""").use { check(!it.moveToFirst()) }
-            db.query("""SELECT bill.id FROM entries bill JOIN entries p ON p.invoiceId=bill.id
-                WHERE p.archived=0 GROUP BY bill.id HAVING SUM(p.amount)>bill.amount LIMIT 1""")
-                .use { check(!it.moveToFirst()) }
-            db.query("PRAGMA foreign_key_check").use { check(!it.moveToFirst()) }
-            db.query("PRAGMA quick_check(1)").use { check(it.moveToFirst() && it.getString(0) == "ok") }
+            val proof = parse(db)
+            db.validateRecoveredClinic()
             context.ensureActive()
             record(BackupAction.RESTORED, proof.digest)
             proof
@@ -212,20 +214,22 @@ class ClinicBackup(private val database: ToothDatabase) {
         return buffer.toByteArray()
     }
 
-    private fun decode(row: ByteArray, size: Int): Array<Any?> {
+    private fun decode(row: ByteArray, columns: List<RecoveryColumns.Column>): Array<Any?> {
         val input = DataInputStream(row.inputStream())
-        val values = Array<Any?>(size) {
-            when (val type = input.readUnsignedByte()) {
+        val values = Array<Any?>(columns.size) { index ->
+            val value = when (val type = input.readUnsignedByte()) {
                 Cursor.FIELD_TYPE_NULL -> null
                 Cursor.FIELD_TYPE_INTEGER -> input.readLong()
                 Cursor.FIELD_TYPE_STRING, Cursor.FIELD_TYPE_BLOB -> {
                     val length = input.readInt()
                     check(length in 0..input.available())
                     val bytes = ByteArray(length).also { input.readFully(it) }
-                    if (type == Cursor.FIELD_TYPE_BLOB) bytes else bytes.decodeToString()
+                    if (type == Cursor.FIELD_TYPE_BLOB) bytes else bytes.decodeToString(throwOnInvalidSequence = true)
                 }
                 else -> error("Unsupported value")
             }
+            columns[index].checkValue(value)
+            value
         }
         check(input.available() == 0)
         return values

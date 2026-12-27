@@ -8,6 +8,8 @@ import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 
+const val MAX_AMOUNT = 999_999_999_999_999L
+
 enum class Tender(val digits: Int) {
     USD(2), LBP(0);
 
@@ -16,7 +18,7 @@ enum class Tender(val digits: Int) {
         require(value.matches(Regex("[0-9]{1,15}(\\.[0-9]{1,2})?"))) { "Enter a positive amount without separators." }
         require(value.substringAfter('.', "").length <= digits) { "Use whole Lebanese pounds." }
         val minor = BigDecimal(value).movePointRight(digits)
-        require(minor.signum() > 0 && minor <= BigDecimal("999999999999999")) { "Check the amount and its size." }
+        require(minor.signum() > 0 && minor <= BigDecimal.valueOf(MAX_AMOUNT)) { "Check the amount and its size." }
         return minor.longValueExact()
     }
 

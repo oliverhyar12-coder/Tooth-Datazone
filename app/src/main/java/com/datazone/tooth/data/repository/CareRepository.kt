@@ -99,7 +99,7 @@ class CareRepository(private val db: ToothDatabase) {
         val id = dao.addFile(ClinicalFile(patientId = patient, label = name, mime = mime,
             size = content.size, recordedAt = System.currentTimeMillis()))
         // Smaller than an Android CursorWindow and an authenticated backup frame.
-        val chunk = 256 * 1024
+        val chunk = FILE_CHUNK_BYTES
         for (start in content.indices step chunk) {
             dao.part(FilePart(id, start / chunk, content.copyOfRange(start, minOf(start + chunk, content.size))))
         }
@@ -126,5 +126,8 @@ class CareRepository(private val db: ToothDatabase) {
         dao.audit(RecordEvent(patientId = patient, action = if (archive) "Archived file" else "Restored file", detail = "#$id"))
     }
 
-    companion object { const val MAX_FILE_BYTES = 8 * 1024 * 1024 }
+    companion object {
+        const val MAX_FILE_BYTES = 8 * 1024 * 1024
+        internal const val FILE_CHUNK_BYTES = 256 * 1024
+    }
 }
