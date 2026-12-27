@@ -3,7 +3,6 @@ package com.datazone.tooth
 import android.os.Build
 import android.os.Bundle
 import android.view.MotionEvent
-import android.view.View
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
@@ -21,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.datazone.tooth.core.security.isObscured
+import com.datazone.tooth.core.security.protectClinicalContent
 import com.datazone.tooth.domain.ThemeMode
 import com.datazone.tooth.presentation.auth.*
 import com.datazone.tooth.presentation.components.LocalTextInteraction
@@ -44,10 +45,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
-        window.decorView.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
-        if (Build.VERSION.SDK_INT >= 30) {
-            window.decorView.importantForContentCapture = View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
-        }
+        window.decorView.protectClinicalContent()
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this),
             object : BiometricPrompt.AuthenticationCallback() {
@@ -86,9 +84,7 @@ class MainActivity : FragmentActivity() {
 
     // Ignore obscured gestures before they can authorize a sensitive action.
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        val mask = MotionEvent.FLAG_WINDOW_IS_OBSCURED or
-            if (Build.VERSION.SDK_INT >= 29) MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED else 0
-        if (event.flags and mask != 0) return false
+        if (event.isObscured()) return false
         return super.dispatchTouchEvent(event)
     }
 

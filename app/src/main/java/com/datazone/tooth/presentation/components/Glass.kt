@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.*
 import com.datazone.tooth.R
@@ -62,7 +63,9 @@ fun GlassCard(
 fun ExpandableCard(title: String, summary: String, content: @Composable ColumnScope.() -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     GlassCard(Modifier.animateContentSize(spring(stiffness = Glass.stiffness)), padding = 14.dp) {
-        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { expanded = !expanded }
+        Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+            .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+            .clickable(role = Role.Button, onClickLabel = if (expanded) "Collapse" else "Expand") { expanded = !expanded }
             .heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(title, style = type.titleMedium)
@@ -70,7 +73,7 @@ fun ExpandableCard(title: String, summary: String, content: @Composable ColumnSc
             }
             val angle by animateFloatAsState(if (expanded) 180f else 0f, label = "details")
             Box(Modifier.graphicsLayer { rotationZ = angle }) {
-                Glyph(R.drawable.ic_chevron_down, description = if (expanded) "Collapse" else "Expand")
+                Glyph(R.drawable.ic_chevron_down)
             }
         }
         if (expanded) content()
@@ -109,7 +112,8 @@ fun LoadingSkeleton() {
         rememberInfiniteTransition(label = "loading").animateFloat(.48f, .90f,
             infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "skeleton")
     } else null
-    Column(Modifier.fillMaxWidth().padding(20.dp).graphicsLayer { alpha = opacity?.value ?: .8f },
+    Column(Modifier.fillMaxWidth().padding(20.dp).progressSemantics()
+        .semantics { contentDescription = "Loading records" }.graphicsLayer { alpha = opacity?.value ?: .8f },
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         listOf(.44f, .94f, .7f).forEach {
             Spacer(Modifier.fillMaxWidth(it).height(16.dp).background(colors.outlineVariant, MaterialTheme.shapes.medium))
@@ -144,34 +148,46 @@ private fun DialogBlur() {
 @Composable
 internal fun GlassDialog(
     title: String, dismiss: () -> Unit, action: String? = null, busy: Boolean = false,
-    error: String? = null, confirm: () -> Unit = {}, content: @Composable ColumnScope.() -> Unit,
+    error: String? = null, confirm: () -> Unit = {}, dismissLabel: String? = null,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     Dialog(
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn, usePlatformDefaultWidth = false),
         onDismissRequest = { if (!busy) dismiss() },
     ) {
+        ProtectClinicalDialog()
         DialogBlur()
         val focus = LocalFocusManager.current
-        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(12.dp), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Keeping the actions fixed must never squeeze the fields down to zero height.
+            val short = maxHeight < 360.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val bodyScroll = rememberScrollState()
+            val dialogScroll = rememberScrollState()
+            val shell = if (short) Modifier.verticalScroll(dialogScroll) else Modifier
             Surface(
                 Modifier.widthIn(max = 540.dp).fillMaxWidth(),
                 color = colors.surface, contentColor = colors.onSurface,
                 shape = MaterialTheme.shapes.extraLarge, border = BorderStroke(1.dp, colors.outlineVariant),
             ) {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                Column(shell.padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(title, style = type.titleLarge, modifier = Modifier.padding(top = 4.dp))
+                    Text(title, style = type.titleLarge, modifier = Modifier.padding(top = 4.dp).semantics { heading() })
                     Column(
-                        Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                        if (short) Modifier.fillMaxWidth()
+                        else Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(bodyScroll),
                         verticalArrangement = Arrangement.spacedBy(13.dp), content = content,
                     )
                     if (error != null) ErrorLine(error) else HorizontalDivider()
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(dismiss, enabled = !busy) { Text(if (action == null) "Close" else "Cancel") }
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                        TextButton(dismiss, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(dismissLabel ?: if (action == null) "Close" else "Cancel")
+                        }
                         if (action != null) {
-                            Spacer(Modifier.width(10.dp))
-                            Button({ focus.clearFocus(); confirm() }, enabled = !busy, shape = MaterialTheme.shapes.medium) {
+                            Button({ focus.clearFocus(); confirm() }, enabled = !busy, shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier.heightIn(min = 48.dp)) {
                                 Text(if (busy) "Saving…" else action)
                             }
                         }

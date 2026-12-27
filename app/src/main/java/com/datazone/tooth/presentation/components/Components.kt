@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,7 +99,7 @@ fun GlassTopBar(title: String, subtitle: String? = null, back: (() -> Unit)? = n
             IconButton(onClick = back) { Glyph(R.drawable.ic_arrow_left, description = "Back") }
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = type.headlineMedium)
+            Text(title, Modifier.semantics { heading() }, style = type.headlineMedium)
             if (subtitle != null) Text(subtitle, style = type.bodyMedium, color = colors.onSurfaceVariant)
         }
     }
@@ -127,7 +128,8 @@ fun ScrollPage(
 @Composable
 fun ErrorLine(text: String) {
     Row(
-        Modifier.fillMaxWidth().background(colors.errorContainer, MaterialTheme.shapes.small).padding(14.dp),
+        Modifier.fillMaxWidth().background(colors.errorContainer, MaterialTheme.shapes.small)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Glyph(R.drawable.ic_circle_alert, 18.dp, colors.onErrorContainer)
@@ -145,7 +147,7 @@ fun EmptyState(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Emblem(icon, 52.dp)
-        Text(title, style = type.titleLarge, textAlign = TextAlign.Center)
+        Text(title, Modifier.semantics { heading() }, style = type.titleLarge, textAlign = TextAlign.Center)
         Text(detail, style = type.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
         if (action != null) TextButton(onClick) { Text(action) }
     }
@@ -183,7 +185,8 @@ fun <T> Options(
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
         OutlinedButton(
-            { expanded = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            { expanded = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
             shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, colors.outline),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         ) {
@@ -199,10 +202,12 @@ fun <T> Options(
         }
         DropdownMenu(expanded, { expanded = false }) {
             values.forEach { value ->
+                val checked = value == selected
                 DropdownMenuItem(
+                    modifier = Modifier.semantics { this.selected = checked },
                     text = { Text(describe(value)) },
                     onClick = { expanded = false; onSelect(value) },
-                    trailingIcon = { if (value == selected) Glyph(R.drawable.ic_check, tint = colors.primary) },
+                    trailingIcon = { if (checked) Glyph(R.drawable.ic_check, tint = colors.primary) },
                 )
             }
         }

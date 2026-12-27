@@ -37,5 +37,8 @@ fun ClinicalDatePicker(value: String, dismiss: () -> Unit, future: Boolean = fal
             }, enabled = state.selectedDateMillis != null) { Text("Set date") }
         },
         dismissButton = { TextButton(dismiss) { Text("Cancel") } },
-    ) { DatePicker(state) }
+    ) {
+        ProtectClinicalDialog()
+        DatePicker(state)
+    }
 }

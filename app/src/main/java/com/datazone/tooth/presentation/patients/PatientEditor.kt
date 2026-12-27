@@ -2,15 +2,13 @@ package com.datazone.tooth.presentation.patients
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.datazone.tooth.R
 import com.datazone.tooth.core.util.displayDate
@@ -153,12 +151,10 @@ private fun Editor(
         info = info.copy(birthDate = it)
         datePicker = false
     }
-    if (discard) AlertDialog(
-        onDismissRequest = { discard = false }, title = { Text("Discard changes?") },
-        text = { Text("Your unsaved patient details will be lost.") },
-        confirmButton = { TextButton({ reset(); back() }) { Text("Discard") } },
-        dismissButton = { TextButton({ discard = false }) { Text("Keep editing") } },
-    )
+    if (discard) GlassDialog("Discard changes?", { discard = false }, "Discard",
+        confirm = { reset(); back() }, dismissLabel = "Keep editing") {
+        Text("Your unsaved patient details will be lost.")
+    }
     if (matches.isNotEmpty()) DuplicateReview(matches, reset) {
         save(info, matches.map { it.patient.id }.toSet())
     }
@@ -204,24 +200,17 @@ private fun MedicalInputs(info: PatientInfo, errors: Map<Field, String>, update:
 
 @Composable
 private fun DuplicateReview(matches: List<DuplicateMatch>, dismiss: () -> Unit, proceed: () -> Unit) {
-    AlertDialog(
-        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
-        onDismissRequest = dismiss,
-        title = { Text("Possible duplicate") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Check these matches. Save only if this is a different patient.")
-                matches.forEach { (row, reasons) ->
-                    HorizontalDivider()
-                    Text(row.name, style = type.titleMedium)
-                    Text(patientNumber(row.id) + (if (row.archived) "  ·  Archived" else "  ·  Active"))
-                    Text("Born " + row.birthDate.displayDate() + "  ·  " + row.phone)
-                    Text("Matches " + reasons.joinToString(" and ") { it.label.lowercase() },
-                        color = colors.primary, style = type.labelLarge)
-                }
+    GlassDialog("Possible duplicate", dismiss, "Save anyway", confirm = proceed, dismissLabel = "Review details") {
+        Text("Check these matches. Save only if this is a different patient.")
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(matches, key = { it.patient.id }) { (row, reasons) ->
+                HorizontalDivider()
+                Text(row.name, style = type.titleMedium, modifier = Modifier.padding(top = 8.dp))
+                Text(patientNumber(row.id) + (if (row.archived) "  ·  Archived" else "  ·  Active"))
+                Text("Born " + row.birthDate.displayDate() + "  ·  " + row.phone)
+                Text("Matches " + reasons.joinToString(" and ") { it.label.lowercase() },
+                    color = colors.primary, style = type.labelLarge)
             }
-        },
-        confirmButton = { TextButton(proceed) { Text("Save anyway") } },
-        dismissButton = { TextButton(dismiss) { Text("Review details") } },
-    )
+        }
+    }
 }

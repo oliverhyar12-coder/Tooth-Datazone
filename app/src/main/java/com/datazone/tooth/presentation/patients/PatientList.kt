@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -182,11 +183,17 @@ private fun SortSelector(order: SortOrder, change: (SortOrder) -> Unit) {
     }
 }
 
+private val nameBreak = Regex("\\s+")
+
 @Composable
 fun PatientAvatar(name: String, large: Boolean = false) {
-    val initials = name.trim().split(Regex("\\s+")).take(2).joinToString("") { it.take(1).uppercase() }
+    val initials = remember(name) {
+        name.trim().split(nameBreak, limit = 3).take(2).joinToString("") { part ->
+            if (part.isEmpty()) "" else part.substring(0, part.offsetByCodePoints(0, 1)).uppercase()
+        }
+    }
     Box(
-        Modifier.size(if (large) 56.dp else 42.dp).clip(CircleShape)
+        Modifier.size(if (large) 56.dp else 42.dp).clearAndSetSemantics {}.clip(CircleShape)
             .background(if (large) colors.primary else colors.secondaryContainer),
         contentAlignment = Alignment.Center,
     ) {
