@@ -84,6 +84,27 @@ class FinanceTest {
         assertEquals(500L, repo.statement(Tender.USD, Period.DAY.range(day)).report.totals.income)
     }
 
+    @Test fun editsAndRestoresCannotReintroduceADuplicatePayment() = runBlocking {
+        val id = repo.save(invoice)
+        val payment = invoice.copy(kind = EntryKind.INCOME, invoiceId = id, amount = 250)
+        val first = repo.save(payment)
+        val second = repo.save(payment.copy(description = "Second receipt"))
+        val distinct = repo.row(second)!!.entry
+        val conflict = runCatching { repo.save(distinct.copy(description = "")) }.exceptionOrNull()
+        assertTrue(conflict?.message.orEmpty().contains("Payment #$first"))
+        assertEquals(distinct, repo.row(second)!!.entry)
+        assertEquals(1, repo.history(second).first().size)
+        repo.archive(repo.row(first)!!.entry)
+        repo.save(distinct.copy(description = ""))
+        val archived = repo.row(first)!!.entry
+        val restore = runCatching { repo.archive(archived) }.exceptionOrNull()
+        assertTrue(restore?.message.orEmpty().contains("Payment #$second"))
+        assertEquals(archived, repo.row(first)!!.entry)
+        assertEquals(listOf("Archived", "Recorded"), repo.history(first).first().map { it.action })
+        assertEquals(800L, repo.row(id)!!.remaining)
+        assertEquals(250L, repo.statement(Tender.USD, Period.DAY.range(day)).report.totals.income)
+    }
+
     @Test fun duplicateExpenseCategoryUsesConsistentFeedback() = runBlocking {
         repo.category("Fixture insurance")
         val duplicate = runCatching { repo.category("FIXTURE INSURANCE") }.exceptionOrNull()
@@ -107,9 +128,13 @@ class FinanceTest {
 
     @Test fun calendarChecksOverlapAndCancellation() = runBlocking {
         val slot = Visit(patientId = 1, date = day.toString(), start = 540, duration = 45, reason = "Review")
+        assertTrue(runCatching { repo.book(slot.copy(revision = 2)) }.isFailure)
         repo.book(slot)
         assertTrue(runCatching { repo.book(slot.copy(start = 555)) }.isFailure)
-        repo.book(repo.schedule(day).first().single().visit.copy(status = VisitStatus.CANCELLED))
+        val visit = repo.schedule(day).first().single().visit
+        repo.book(visit.copy(status = VisitStatus.CANCELLED))
+        assertEquals(listOf("Visit #${visit.id} · Cancelled", "Visit #${visit.id} · Booked", "Registered"),
+            repo.care.events(1, 10).first().map { it.action })
         repo.book(slot)
         assertEquals(1, repo.counts(day.atStartOfDay()).first().today)
     }
@@ -179,9 +204,23 @@ class FinanceTest {
         val completed = repo.procedures(1).single()
         assertEquals(1, repo.counts(day.atStartOfDay()).first().completed)
         val charge = invoice.copy(procedureId = completed.changeId, category = "Filling")
-        repo.save(charge)
+        val original = repo.save(charge)
         assertTrue(runCatching { repo.save(charge) }.isFailure)
         assertTrue(repo.procedures(2).isEmpty())
+        val corrected = Finding(Condition.FILLING, setOf(Face.O), RecordType.COMPLETED)
+        dental.save(1, exam, completed.changeId, listOf(
+            Change(16, corrected, ChangeKind.CORRECT, completed.changeId, "Clarify site")))
+        val intermediate = repo.procedures(1).single().changeId
+        dental.save(1, exam, intermediate, listOf(
+            Change(16, corrected.copy(notes = "Example"), ChangeKind.EDIT, intermediate)))
+        val latest = charge.copy(procedureId = repo.procedures(1).single().changeId)
+        assertTrue(runCatching { repo.save(latest) }.isFailure)
+        repo.archive(repo.row(original)!!.entry)
+        assertTrue(runCatching { repo.save(charge) }.isFailure)
+        val replacement = repo.save(latest)
+        assertTrue(runCatching { repo.archive(repo.row(original)!!.entry) }.isFailure)
+        assertEquals(replacement, repo.invoices(1, Tender.USD).first().single().entry.id)
+        assertEquals(1050L, repo.debts(Tender.USD).first().single().due)
     }
 
     @Test fun csvPreservesExactAmountsAndProtectsSpreadsheetCells() = runBlocking {

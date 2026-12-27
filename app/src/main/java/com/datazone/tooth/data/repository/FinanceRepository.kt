@@ -109,18 +109,16 @@ class FinanceRepository(private val db: ToothDatabase) {
                 }
                 item.procedureId?.let { id ->
                     require(!dao.billed(id, item.id)) { "This procedure has an active invoice." }
-                    if (old == null) require(dao.procedures(patient).any { it.changeId == id }) { "Review the completed procedure." }
+                    if (old == null) require(dao.activeProcedure(patient, id)) { "Review the completed procedure." }
                 }
             }
             EntryKind.INCOME -> {
                 require((item.patientId == null) == (item.invoiceId == null)) { "Select the patient’s invoice." }
-                item.invoiceId?.let { invoice ->
+                if (item.invoiceId != null) {
                     checkPayment(item, old?.amount ?: 0L)
-                    if (old == null) {
-                        val match = dao.matchingPayment(invoice, item.amount, item.date, item.method, item.description)
-                        require(match == null) {
-                            "Payment #$match already matches. Review the invoice. For a separate payment, add its receipt reference in Description."
-                        }
+                    if (old == null || item.amount != old.amount || item.date != old.date ||
+                        item.method != old.method || item.description != old.description) {
+                        checkDuplicatePayment(item)
                     }
                 }
             }
@@ -147,6 +145,14 @@ class FinanceRepository(private val db: ToothDatabase) {
         require(item.amount <= invoice.remaining + previous) { "Payment exceeds the outstanding balance." }
     }
 
+    private suspend fun checkDuplicatePayment(item: Entry) {
+        val match = dao.matchingPayment(checkNotNull(item.invoiceId), item.id, item.amount,
+            item.date, item.method, item.description)
+        require(match == null) {
+            "Payment #$match already matches. Review the invoice. For a separate payment, add its receipt reference in Description."
+        }
+    }
+
     private suspend fun insert(item: Entry): Entry {
         val added = item.copy(id = dao.insert(item))
         dao.log(EntryVersion(added, "Recorded", System.currentTimeMillis()))
@@ -166,7 +172,10 @@ class FinanceRepository(private val db: ToothDatabase) {
         require(current!!.paid == 0L) { "Archive the linked payments first." }
         item.patientId?.let { active(it) }
         if (item.archived) {
-            if (item.invoiceId != null) checkPayment(item, 0L)
+            if (item.invoiceId != null) {
+                checkPayment(item, 0L)
+                checkDuplicatePayment(item)
+            }
             if (item.procedureId != null) require(!dao.billed(item.procedureId, item.id)) { "This procedure is already billed." }
         }
         update(item.copy(archived = !item.archived), if (item.archived) "Restored" else "Archived")
@@ -209,7 +218,10 @@ class FinanceRepository(private val db: ToothDatabase) {
                 "Another appointment overlaps this time."
             }
         }
-        val id = if (visit.id == 0L) dao.book(visit) else {
+        val id = if (visit.id == 0L) {
+            require(visit.revision == 1) { STALE }
+            dao.book(visit)
+        } else {
             val old = dao.visit(visit.id)
             require(old?.revision == visit.revision && old.patientId == visit.patientId) { STALE }
             check(dao.reschedule(visit.copy(revision = visit.revision + 1)) == 1)

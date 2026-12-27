@@ -46,15 +46,29 @@ interface FinanceDao {
 
     @Query("""
         SELECT id FROM entries
-        WHERE invoiceId=:invoice AND archived=0 AND kind='INCOME'
+        WHERE invoiceId=:invoice AND id!=:exclude AND archived=0 AND kind='INCOME'
           AND amount=:amount AND date=:date AND method=:method AND description=:description
         ORDER BY id DESC LIMIT 1
     """)
-    suspend fun matchingPayment(invoice: Long, amount: Long, date: String, method: Method, description: String): Long?
+    suspend fun matchingPayment(invoice: Long, exclude: Long, amount: Long, date: String, method: Method, description: String): Long?
 
     @Query(LEDGER + "WHERE e.id=:id")
     suspend fun row(id: Long): LedgerRow?
-    @Query("SELECT EXISTS(SELECT 1 FROM entries WHERE kind='CHARGE' AND procedureId=:procedure AND archived=0 AND id!=:id)")
+    // A correction keeps the same billing identity, even when the invoice references an older revision.
+    @Query("""
+        WITH RECURSIVE
+        earlier(id) AS (
+            SELECT :procedure
+            UNION SELECT c.previousId FROM dental_changes c JOIN earlier e ON c.id=e.id WHERE c.previousId IS NOT NULL
+        ),
+        later(id) AS (
+            SELECT :procedure
+            UNION SELECT c.id FROM dental_changes c JOIN later l ON c.previousId=l.id
+        )
+        SELECT EXISTS(SELECT 1 FROM entries
+            WHERE kind='CHARGE' AND archived=0 AND id!=:id
+            AND procedureId IN (SELECT id FROM earlier UNION SELECT id FROM later))
+    """)
     suspend fun billed(procedure: Long, id: Long): Boolean
 
     @Query(LEDGER + """
@@ -103,6 +117,9 @@ interface FinanceDao {
         "(SELECT COUNT(*) " + ACTIVE_PROCEDURES + ") AS completed")
     fun counts(date: String, minute: Int): Flow<CalendarCounts>
 
+    @Query("SELECT EXISTS(SELECT 1 " + ACTIVE_PROCEDURES + "AND x.patientId=:patient AND c.id=:procedure)")
+    suspend fun activeProcedure(patient: Long, procedure: Long): Boolean
+
     @Query(BOOKINGS + "WHERE a.date=:date ORDER BY a.start, a.id")
     fun schedule(date: String): Flow<List<Booking>>
     @Query(BOOKINGS + """WHERE a.status='BOOKED' AND (a.date>:date OR (a.date=:date AND a.start>=:minute))
@@ -115,6 +132,6 @@ interface FinanceDao {
     suspend fun overlaps(ignore: Long, date: String, start: Int, end: Int): Boolean
     @Query("SELECT * FROM appointments WHERE id=:id")
     suspend fun visit(id: Long): Visit?
-    @Insert suspend fun book(value: Visit)
+    @Insert suspend fun book(value: Visit): Long
     @Update suspend fun reschedule(value: Visit): Int
 }
