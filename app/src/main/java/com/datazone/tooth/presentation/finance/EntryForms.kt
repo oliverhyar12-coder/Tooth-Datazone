@@ -17,6 +17,8 @@ import com.datazone.tooth.domain.finance.*
 import com.datazone.tooth.presentation.components.*
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 
 @Composable
@@ -38,8 +40,14 @@ internal fun PatientSelector(person: Person?, select: (Person?) -> Unit) {
             TextButton({ select(null) }) { Text("Change") }
         }
     } else {
-        GlassTextField("Find patient", find, { find = it }, icon = R.drawable.ic_search)
-        Live(find, read = { vm.patients.patients(PatientQuery(text = find, limit = 8)) }) { matches ->
+        GlassTextField("Find patient", find, { find = it.take(254) }, icon = R.drawable.ic_search)
+        val query = find
+        Live(query, read = {
+            flow {
+                if (query.isNotBlank()) delay(140)
+                emitAll(vm.patients.patients(PatientQuery(text = query, limit = 8)))
+            }
+        }) { matches ->
             if (matches.isEmpty()) Text("No active patients found.", style = type.bodyMedium)
             matches.forEach { item ->
                 TextButton({ select(Person(item.id, item.name)) }, Modifier.fillMaxWidth()) {

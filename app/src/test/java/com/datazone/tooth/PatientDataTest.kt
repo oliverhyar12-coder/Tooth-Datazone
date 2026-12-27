@@ -76,6 +76,28 @@ class PatientDataTest {
         }
     }
 
+    @Test fun shortNameQueriesDoNotReturnEveryIdAndLegacyIdentityStillMatches() = runBlocking {
+        database().useDatabase { db ->
+            val repo = LocalPatientRepository(db)
+            val first = repo.add(info.copy(name = "Taylor   Example", email = ""))
+            val second = repo.add(info.copy(name = "Élodie", email = "", phone = "2025550106"))
+            val old = db.patients().snapshot(first)!!
+            db.patients().update(old.copy(nameKey = old.name.searchKey()))
+            suspend fun search(text: String) = repo.patients(PatientQuery(text)).first().map { it.id }
+            assertEquals(listOf(first), search("T"))
+            assertEquals(listOf(second), search("d"))
+            assertEquals(listOf(second), search("TD-000002"))
+            assertTrue(search("-").isEmpty())
+            for ((name, id) in listOf("TAYLOR EXAMPLE" to first, "ÉLODIE" to second)) {
+                val warning = runCatching {
+                    repo.add(info.copy(name = name, phone = "2025550119", email = ""))
+                }.exceptionOrNull() as PotentialDuplicates
+                assertEquals(id, warning.matches.single().patient.id)
+                assertEquals(setOf(MatchReason.IDENTITY), warning.matches.single().reasons)
+            }
+        }
+    }
+
     @Test fun concurrentRegistrationsAreCheckedInsideTheWriteTransaction() = runBlocking {
         database().useDatabase { db ->
             val repo = LocalPatientRepository(db)

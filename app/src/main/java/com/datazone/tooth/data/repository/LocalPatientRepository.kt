@@ -20,7 +20,9 @@ class LocalPatientRepository(private val database: ToothDatabase) : PatientRepos
 
     override fun recent() = dao.recent()
 
-    override fun patients(query: PatientQuery) = dao.register(registerPage(query, LocalDate.now()))
+    override fun patients(query: PatientQuery) = registerPage(query, LocalDate.now()).let { page ->
+        if (query.filters.openPlans) dao.registerWithPlans(page) else dao.register(page)
+    }
 
     override fun find(id: Long) = dao.find(id).map { it?.toPatient() }
 
@@ -65,7 +67,7 @@ class LocalPatientRepository(private val database: ToothDatabase) : PatientRepos
 
     // Always recheck within the write transaction. A newly matching ID needs a new review.
     private suspend fun checkDuplicates(row: PatientEntity, reviewed: Set<Long>) {
-        val candidates = dao.candidates(row.id, row.phoneDigits, row.emailKey, row.birthDate)
+        val candidates = dao.candidates(row.id, row.phoneDigits, row.emailKey, row.birthDate, row.nameKey)
         val matches = candidates.mapNotNull { candidate ->
             val summary = candidate.summary
             val reasons = buildSet {

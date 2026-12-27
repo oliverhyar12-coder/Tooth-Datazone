@@ -35,18 +35,24 @@ interface PatientDao {
     @Query(SUMMARY + "ORDER BY registered DESC, id DESC LIMIT 5")
     fun recent(): Flow<List<PatientSummary>>
 
-    @RawQuery(observedEntities = [PatientEntity::class, TreatmentStep::class, ExamToothEntity::class, ExamEntity::class])
+    @RawQuery(observedEntities = [PatientEntity::class])
     fun register(query: SupportSQLiteQuery): Flow<List<PatientSummary>>
 
+    @RawQuery(observedEntities = [PatientEntity::class, TreatmentStep::class, ExamToothEntity::class, ExamEntity::class])
+    fun registerWithPlans(query: SupportSQLiteQuery): Flow<List<PatientSummary>>
+
+    // v1 did not collapse repeated whitespace. Keep those and non-ASCII keys for a
+    // full Kotlin comparison, including differences between Android Unicode versions.
     @Query("""
         SELECT id, name, birthDate, phone, archived, registered, modifiedAt, nameKey, phoneDigits, emailKey
         FROM patients
         WHERE id != :excludeId AND (
-            phoneDigits = :digits OR emailKey = NULLIF(:email, '') OR birthDate = :dob
+            phoneDigits = :digits OR emailKey = NULLIF(:email, '') OR
+            (birthDate = :dob AND (nameKey = :name OR instr(nameKey,'  ')>0 OR nameKey GLOB '*[^ -~]*'))
         )
         ORDER BY archived, id
     """)
-    suspend fun candidates(excludeId: Long, digits: String, email: String, dob: String): List<Candidate>
+    suspend fun candidates(excludeId: Long, digits: String, email: String, dob: String, name: String): List<Candidate>
 
     @Query("SELECT * FROM patients WHERE id = :id")
     fun find(id: Long): Flow<PatientEntity?>

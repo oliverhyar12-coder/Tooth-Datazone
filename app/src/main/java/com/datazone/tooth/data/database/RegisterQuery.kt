@@ -19,7 +19,8 @@ internal fun registerPage(query: PatientQuery, today: LocalDate): SimpleSQLiteQu
     else if (term.isNotEmpty()) {
         val search = mutableListOf("instr(nameKey,?)>0", "instr(emailKey,?)>0")
         val values = mutableListOf(term, term)
-        if (term.all { it in "td-0123456789" }) {
+        // A lone letter such as "d" must not match the common TD- prefix of every ID.
+        if (term.any { it in '0'..'9' } && term.all { it in "td-0123456789" }) {
             search.add("instr(printf('td-%06d',id),?)>0")
             values.add(term)
         }
