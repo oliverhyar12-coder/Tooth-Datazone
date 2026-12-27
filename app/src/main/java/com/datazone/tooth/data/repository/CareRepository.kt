@@ -69,7 +69,8 @@ class CareRepository(private val db: ToothDatabase) {
             val performed = if (next == Stage.COMPLETED) {
                 val exam = requireNotNull(target) { "Open the examination in which treatment was performed." }
                 val current = db.dental().exam(patient, exam.id)
-                require(current != null && current.version == exam.version && current.exam.examDate >= item.examDate &&
+                require(current != null && current.version == exam.version &&
+                    item.permitsExam(current.exam.examDate, current.exam.id) &&
                     current.exam.dentition.contains(item.fdi)) { "Choose a current, compatible examination." }
                 val faces = before.faces.split(",").filter { it.isNotEmpty() }.map(Face::valueOf).toSet()
                 val finding = Finding(before.code, faces, RecordType.COMPLETED, notes)

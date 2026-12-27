@@ -54,7 +54,10 @@ data class ClinicalFile(
 )
 data class FilePart(val fileId: Long, val position: Int, val bytes: ByteArray)
 
-data class CareItem(@Embedded val step: TreatmentStep, val fdi: Int, val examId: Long, val examDate: String)
+data class CareItem(@Embedded val step: TreatmentStep, val fdi: Int, val examId: Long, val examDate: String) {
+    // The exam list uses the generated ID to order visits on the same calendar day.
+    fun permitsExam(date: String, id: Long) = date > examDate || (date == examDate && id >= examId)
+}
 data class TimelineItem(
     val fdi: Int, val code: Condition?, val stage: String, val notes: String,
     val recordedAt: Long, val examId: Long, val examDate: String, val faces: String?,

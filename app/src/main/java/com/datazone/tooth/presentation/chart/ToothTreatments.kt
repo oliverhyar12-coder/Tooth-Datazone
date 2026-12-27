@@ -34,7 +34,7 @@ internal fun ToothTreatments(exam: Exam, fdi: Int, editable: Boolean, dirty: Boo
                 Text(item.step.stage.label + " · " + item.step.recordedAt.displayTimestamp(), color = colors.primary,
                     style = type.labelLarge)
                 if (item.step.notes.isNotEmpty()) Text(item.step.notes)
-                if (editable && !dirty && exam.date.toString() >= item.examDate) {
+                if (editable && !dirty && item.permitsExam(exam.date.toString(), exam.id)) {
                     FlowRow {
                         Stage.entries.filter(item.step.stage::accepts).forEach { stage ->
                             TextButton({ move = item to stage }) {
@@ -46,6 +46,8 @@ internal fun ToothTreatments(exam: Exam, fdi: Int, editable: Boolean, dirty: Boo
                             }
                         }
                     }
+                } else if (editable && !dirty) {
+                    Text("Open exam #${item.examId} or a later visit to update this plan.", style = type.bodySmall)
                 }
             }
         }

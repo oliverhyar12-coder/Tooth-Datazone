@@ -75,6 +75,20 @@ class CareTest {
         assertEquals(3010L, ledger.statement(Tender.USD, Period.MONTH.range(day)).report.totals.income)
     }
 
+    @Test fun sameDayPlanCannotBeCompletedInAnEarlierExam() = runBlocking {
+        val earlier = dental.exams(1).first().single()
+        val later = dental.create(1, day, Dentition.MIXED, "Follow-up")
+        val plan = care.plan(1, later, 55, Condition.CROWN, emptySet(), "")
+        assertTrue(runCatching { care.advance(1, plan, Stage.COMPLETED, "", earlier) }.isFailure)
+        assertEquals(plan, care.pending(1).first().single().step.id)
+        assertTrue(dental.revisions(1, earlier.id).first().isEmpty())
+        assertTrue(ledger.procedures(1).isEmpty())
+        val origin = dental.exams(1).first().single { it.id == later }
+        care.advance(1, plan, Stage.COMPLETED, "", origin)
+        assertTrue(care.pending(1).first().isEmpty())
+        assertEquals(55, ledger.procedures(1).single().fdi)
+    }
+
     @Test fun invalidPlanOrIncompatibleCompletionRollsBack() = runBlocking {
         assertTrue(runCatching { care.plan(2, exam, 55, Condition.CROWN, emptySet(), "") }.isFailure)
         assertTrue(runCatching { care.plan(1, exam, 55, Condition.FILLING, setOf(Face.I), "") }.isFailure)
