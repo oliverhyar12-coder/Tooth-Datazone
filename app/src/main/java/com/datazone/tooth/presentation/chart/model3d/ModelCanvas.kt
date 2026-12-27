@@ -83,7 +83,7 @@ internal fun ModelCanvas(
     val scaleX = extent.width.toFloat() / (map?.width ?: 1)
     val scaleY = extent.height.toFloat() / (map?.height ?: 1)
     val settled by remember(sites, view, viewport) {
-        derivedStateOf { !dragging && frame?.camera == viewport.camera }
+        derivedStateOf { !dragging && preview == null && frame?.camera == viewport.camera }
     }
     fun action(label: String, x: Float, y: Float) = CustomAccessibilityAction(label) {
         viewport.camera = viewport.camera.orbit(x, y)
