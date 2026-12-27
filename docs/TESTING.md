@@ -49,7 +49,7 @@ Use [Release](RELEASE.md) for the packaged manifest and alignment gate, dependen
 
 ## Milestone 4 coverage
 
-`ScheduleTest` covers calendar and alert boundaries. `CareTest` checks patient isolation, valid surfaces, cancellation, atomic completion, payment totals, stale transitions, appointment conflicts, filtering, audit, backup rotation, corrupted input, foreign procedure links, and restoration of both portable formats. `VersionFourWriter` generates a synthetic encrypted archive in memory using the version 4 export. `LayoutTest` drives a primary-tooth plan through completion, follows the timeline, checks filters and week/month navigation and reads clinical dashboard values.
+`ScheduleTest` covers calendar and alert boundaries. `CareTest` checks patient isolation, valid surfaces, cancellation, atomic completion, payment totals, stale transitions, appointment conflicts, filtering, audit, backup rotation, corrupted input, foreign procedure links, and restoration of TDZ4, TDZ5 and TDZ6. `VersionFourWriter` generates a synthetic encrypted archive in memory using the version 4 export. `LayoutTest` drives a primary-tooth plan through completion, follows the timeline, checks filters and week/month navigation and reads clinical dashboard values.
 
 Run the following only on a disposable emulator with the already-populated **0.4.0** fictional fixture described below. Keep airplane mode on and use its existing signing identity. This verifies existing data without repeating the fixture writes. The reminder option requires enabled Android notifications and a disabled in-app reminder setting. It posts and clears a generic notification, verifying its text and lock-screen visibility.
 
@@ -126,3 +126,7 @@ adb shell am instrument -w -e class com.datazone.tooth.RecoveryTest "$runner"
 7. Validate low-storage failures, abrupt shutdowns, migrations, clock changes, key loss and recovery using disposable data. Document unresolved risks before authorizing a clinical pilot.
 8. Test biometric-only setup, PIN removal, adding a PIN and recovery from enrollment changes on a spare device. Verify the backup passphrase and restore onto a second device before simulating key loss.
 9. Reconcile manual charges and linked treatments, partial payments and reversals. Check USD and LBP separately. Check month-end repeats, date filters and overlapping visits. View and print PDFs, open CSV in the intended spreadsheet software and import a large receipt from each approved file provider. Validate page breaks and non-Latin names.
+
+## 3D chart
+
+`DentalModelTest` projects every FDI site, checks picking after camera changes, rotates each individual tooth and verifies how active revisions affect the mesh. The two model workflows in `LayoutTest` use a 1280 × 800 tablet and a 360 × 800 phone. Run them with `TDZ_LAYOUT_REVIEW=1` to save synthetic previews under `app/build/layout-review/`. The device test `RecoveryTest.patientModelsAfterEncryptedReopen` renders two fictional mixed exams after closing and reopening an isolated SQLCipher database. On target hardware, check drag latency, two-finger gestures, selection under occlusion, screen reader controls and both orientations.

@@ -15,7 +15,7 @@ import com.datazone.tooth.presentation.components.*
 import com.datazone.tooth.presentation.patients.Load
 
 @Composable
-internal fun ToothDetails(state: DentalState, vm: DentalViewModel, open: (FormTarget) -> Unit) {
+internal fun ToothDetails(state: DentalState, vm: DentalViewModel, open: (FormTarget) -> Unit, showModel: Boolean) {
     val chart = state.chart ?: return
     val compare = state.data?.comparison
     val selection = state.selection
@@ -27,6 +27,8 @@ internal fun ToothDetails(state: DentalState, vm: DentalViewModel, open: (FormTa
             else {
                 Text("Select a tooth to review findings and history.", style = type.bodyMedium,
                     color = colors.onSurfaceVariant)
+                if (showModel) Text("The 3D view shows this exam’s findings on illustrative teeth. Select a tooth to inspect its shape or record a tilt or rotation.",
+                    style = type.bodyMedium, color = colors.onSurfaceVariant)
                 val groups = chart.byTooth.toSortedMap()
                 if (groups.isNotEmpty()) {
                     HorizontalDivider()
@@ -61,6 +63,12 @@ internal fun ToothDetails(state: DentalState, vm: DentalViewModel, open: (FormTa
             if (selection.ids.size > 1) "Add to ${selection.ids.size} teeth" else "Add finding",
             { open(FormTarget(chart, selection.ids, ChangeKind.ADD)) }, Modifier.fillMaxWidth(), R.drawable.ic_plus,
         )
+        if (showModel && state.editable && selection.ids.size == 1) {
+            OutlinedButton({ open(FormTarget(chart, selection.ids, ChangeKind.ADD, positionOnly = true)) },
+                Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = MaterialTheme.shapes.medium) {
+                Text("Record tilt or rotation")
+            }
+        }
         if (compare != null) {
             ComparisonDetails(chart, fdi, "Latest")
             ComparisonDetails(compare, fdi, "Earlier")

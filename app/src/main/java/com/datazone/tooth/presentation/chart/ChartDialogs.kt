@@ -82,7 +82,10 @@ internal fun NewExamDialog(patient: Patient, vm: DentalViewModel, state: DentalS
     if (discard) DiscardConfirmation({ discard = false }, close)
 }
 
-internal data class FormTarget(val chart: Chart, val ids: Set<Int>, val kind: ChangeKind, val original: Revision? = null)
+internal data class FormTarget(
+    val chart: Chart, val ids: Set<Int>, val kind: ChangeKind, val original: Revision? = null,
+    val positionOnly: Boolean = false,
+)
 
 @Composable
 internal fun FindingDialog(target: FormTarget, vm: DentalViewModel, close: () -> Unit) {
@@ -107,7 +110,7 @@ internal fun FindingDialog(target: FormTarget, vm: DentalViewModel, close: () ->
             attention != (initial?.attention == true)) discard = true else close()
     }
     val title = when (target.kind) {
-        ChangeKind.ADD -> "Add finding"
+        ChangeKind.ADD -> if (target.positionOnly) "Tooth position" else "Add finding"
         ChangeKind.EDIT -> "Edit finding"
         ChangeKind.CORRECT -> "Correct finding"
         ChangeKind.INVALIDATE -> if (removal) "Remove draft?" else "Invalidate finding?"
@@ -130,8 +133,13 @@ internal fun FindingDialog(target: FormTarget, vm: DentalViewModel, close: () ->
             Text(checkNotNull(initial).label + "  ·  " + initial.site)
             if (!removal) Text("After saving, this finding will appear only in the change history.")
         } else {
-            Text("Condition", style = type.labelLarge)
-            Options(condition, Condition.entries, { it?.label ?: "Select a condition" }, {
+            if (target.positionOnly || condition?.axis != null) {
+                Text("Record an observed direction. The 3D model illustrates the direction only. It cannot measure angles.",
+                    style = type.bodyMedium)
+            }
+            Text(if (target.positionOnly) "Direction" else "Condition", style = type.labelLarge)
+            val choices = if (target.positionOnly) Condition.entries.filter { it.axis != null } else Condition.entries
+            Options(condition, choices, { it?.label ?: "Select a condition" }, {
                 condition = it
                 if (it?.supportsFaces != true) faces = emptySet()
                 if (it?.canRecordProcedure != true) procedure = false
@@ -173,6 +181,7 @@ internal fun LegendDialog(close: () -> Unit) {
     GlassDialog("Chart legend", close) {
         Text("Plain teeth are unassessed. Codes identify findings. A plus after a code indicates more findings. A red ! marks a dentist’s attention flag. A check mark indicates at least one completed procedure.")
         Text("Select a tooth for surface codes, notes and the status of each entry. Observed findings and completed procedures are labelled separately.")
+        Text("3D uses illustrative anatomy. Gold marks your selection. An × marks a missing or extracted tooth without a recorded replacement. Tap Tooth to inspect one position. Drag to rotate, pinch to zoom and slide two fingers to pan.")
         Condition.entries.forEach { condition ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ConditionBadge(condition)

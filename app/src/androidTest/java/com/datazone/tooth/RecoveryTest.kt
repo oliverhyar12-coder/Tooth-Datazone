@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.datazone.tooth.core.security.ProtectedDocument
 import com.datazone.tooth.presentation.finance.writeInvoice
+import com.datazone.tooth.presentation.chart.model3d.*
 import net.lingala.zip4j.io.inputstream.ZipInputStream
 import com.datazone.tooth.data.database.Entry
 import com.datazone.tooth.data.database.ToothDatabase
@@ -39,6 +40,49 @@ class RecoveryTest {
         } finally {
             context.deleteDatabase(name)
             secret.fill(0)
+        }
+    }
+
+    @Test fun patientModelsAfterEncryptedReopen() = runBlocking {
+        System.loadLibrary("sqlcipher")
+        val name = "model-${UUID.randomUUID()}.db"
+        val key = ByteArray(32).also(SecureRandom()::nextBytes)
+        fun open() = Room.databaseBuilder(context, ToothDatabase::class.java, name)
+            .openHelperFactory(SupportOpenHelperFactory(key.copyOf())).build()
+        try {
+            open().useDatabase { db ->
+                val patients = LocalPatientRepository(db)
+                val repo = LocalDentalRepository(db)
+                val day = LocalDate.of(2025, 3, 6)
+                val first = patients.add(PatientInfo("Fictional One", "2017-02-01", phone = "2025550181"))
+                val second = patients.add(PatientInfo("Fictional Two", "2016-04-11", phone = "2025550182"))
+                val exam = repo.create(first, day, Dentition.MIXED, "")
+                repo.save(first, exam, 0, listOf(Change(55, Finding(Condition.INNER_TILT)),
+                    Change(11, Finding(Condition.MISSING))))
+                repo.create(second, day, Dentition.MIXED, "")
+            }
+            open().useDatabase { db ->
+                val repo = LocalDentalRepository(db)
+                for (patientId in listOf(1L, 2L)) {
+                    val exam = repo.exams(patientId).first().single()
+                    val chart = Chart(exam, repo.revisions(patientId, exam.id).first())
+                    for (primary in listOf(false, true)) {
+                        val sites = chart.sites(primary, ViewMode.BOTH, null)
+                        val renderer = DentalRenderer(model(sites, ViewMode.BOTH))
+                        val image = renderer.render(Camera(), 360, 400, emptySet())
+                        if (primary) {
+                            assertEquals(patientId == 1L, sites.single { it.tooth.fdi == 55 }.has(Condition.INNER_TILT))
+                            val p = image.centers.getValue(55)
+                            assertEquals(55, image.pick(p.x, p.y))
+                        } else {
+                            assertEquals(patientId == 2L, 11.toByte() in image.ids)
+                        }
+                    }
+                }
+            }
+        } finally {
+            context.deleteDatabase(name)
+            key.fill(0)
         }
     }
 

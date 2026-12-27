@@ -11,13 +11,16 @@ import com.datazone.tooth.R
 import com.datazone.tooth.core.util.display
 import com.datazone.tooth.domain.chart.Chart
 import com.datazone.tooth.presentation.components.*
+import com.datazone.tooth.presentation.chart.model3d.*
 
 @Composable
 internal fun ChartBoard(
-    state: DentalState, vm: DentalViewModel, viewport: ChartViewport, choose: (Tool) -> Unit, modifier: Modifier,
+    state: DentalState, vm: DentalViewModel, viewport: ChartViewport, spatial: ModelViewport,
+    choose: (Tool) -> Unit, modifier: Modifier,
 ) {
     val chart = state.chart ?: return
     val comparison = state.data?.comparison
+    val showModel = comparison == null && spatial.enabled
     Surface(
         modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
         color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant),
@@ -30,7 +33,8 @@ internal fun ChartBoard(
                     Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    if (comparison == null) ModelSwitch(spatial)
+                    if (roomy || comparison != null) Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(if (comparison == null) chart.exam.dentition.label + if (roomy) " dentition" else ""
                             else "Comparison", style = type.titleMedium)
                         if (roomy && comparison == null) Text(
@@ -38,10 +42,13 @@ internal fun ChartBoard(
                             color = colors.onSurfaceVariant,
                         )
                     }
-                    ZoomControls(viewport)
+                    if (showModel) ModelZoom(spatial) else ZoomControls(viewport)
                 }
                 HorizontalDivider()
-                if (comparison == null) {
+                if (showModel) {
+                    ModelPanel(chart, spatial, state.selection, vm::select, vm::clearSelection,
+                        { choose(Tool.INSPECT) }, Modifier.weight(1f))
+                } else if (comparison == null) {
                     Diagram(null, chart, state, vm, viewport, Modifier.weight(1f))
                 } else {
                     if (!wide) TextButton({ vm.show(chart.exam.id) }, Modifier.fillMaxWidth()) { Text("End comparison") }

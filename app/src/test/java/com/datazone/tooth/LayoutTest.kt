@@ -328,6 +328,95 @@ class LayoutTest {
         awaitText("Tooth details")
     }
 
+    private fun modelShows(text: String) = SemanticsMatcher("Model contains $text") {
+        text in it.config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription]
+    }
+
+    private fun awaitModel(id: Int) {
+        ui.waitUntil(15_000) { ui.onAllNodesWithTag("model-tooth-$id").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun tabletModelPicksVisibleMolarAndSharesDraftSelectionAndHistoryWithChart() {
+        openChart(Dentition.PERMANENT, ThemeMode.LIGHT)
+        ui.onNodeWithText("3D").performClick()
+        awaitModel(16)
+        ui.onNodeWithTag("model-tooth-55").assertDoesNotExist()
+        snapshot("model-tablet")
+        ui.onNodeWithTag("model-tooth-16").performTouchInput { click() }
+        ui.mainClock.advanceTimeBy(600)
+        awaitText("Sample finding")
+        ui.onNodeWithTag("model-tooth-16").assertIsSelected()
+        ui.onNodeWithText("Tooth").performClick()
+        awaitModel(16)
+        ui.onNodeWithTag("model-tooth-11").assertDoesNotExist()
+        ui.onNodeWithTag("dental-model").performTouchInput {
+            swipe(center, center + Offset(70f, -85f), 400)
+        }
+        ui.onNodeWithText("Record tilt or rotation").performClick()
+        awaitText("Tooth position")
+        ui.onNodeWithText("Select a condition").performClick()
+        ui.onNodeWithText("Facial crown tilt").performClick()
+        ui.onNodeWithText("Apply finding").performClick()
+        awaitText("1 unsaved")
+        awaitModel(16)
+        ui.onNodeWithTag("model-tooth-16").assert(modelShows("Observed Facial crown tilt"))
+        snapshot("model-detail")
+        ui.onNodeWithText("2D").performClick()
+        ui.onNodeWithTag("tooth-16").assertIsSelected()
+        ui.onNodeWithContentDescription("Undo").performClick()
+        ui.onNodeWithText("1 unsaved").assertDoesNotExist()
+        ui.onNodeWithText("3D").performClick()
+        awaitModel(16)
+        ui.onNodeWithTag("model-tooth-16").assert(!modelShows("Facial crown tilt"))
+        ui.onNodeWithText("Compare previous").performScrollTo().performClick()
+        awaitText("Chart comparison")
+        ui.onNodeWithTag("dental-model").assertDoesNotExist()
+        ui.onAllNodesWithTag("tooth-16").assertCountEquals(2)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-port-mdpi")
+    fun phoneModelShowsBothGenerationsAndSavesPrimaryPosition() {
+        openChart(Dentition.MIXED, ThemeMode.DARK)
+        ui.onNodeWithText("3D").performClick()
+        awaitModel(11)
+        ui.onNodeWithText("Primary  ·  20").performClick()
+        awaitModel(55)
+        ui.onNodeWithTag("model-tooth-11").assertDoesNotExist()
+        ui.onNodeWithText("Upper").performClick()
+        awaitModel(55)
+        ui.onNodeWithTag("model-tooth-85").assertDoesNotExist()
+        ui.onNodeWithTag("model-tooth-55").performClick()
+        awaitText("Upper right primary second molar")
+        ui.onNodeWithContentDescription("Zoom in").performClick()
+        ui.onNodeWithText("125%").assertExists()
+        ui.onNodeWithContentDescription("Reset 3D view").performClick()
+        ui.onNodeWithText("100%").assertExists()
+        ui.waitUntil(15_000) { ui.onAllNodesWithTag("model-ready").fetchSemanticsNodes().isNotEmpty() }
+        snapshot("model-phone")
+        ui.onNodeWithText("Record tilt or rotation").performScrollTo().performClick()
+        awaitText("Tooth position")
+        ui.onNodeWithText("Select a condition").performClick()
+        ui.onNodeWithText("Mesial crown tilt").performClick()
+        ui.onNodeWithText("Apply finding").performClick()
+        awaitText("1 unsaved")
+        ui.onNodeWithText("Save").performClick()
+        ui.onNodeWithText("Save changes").assertIsDisplayed().performClick()
+        awaitText("Saved")
+        awaitModel(55)
+        ui.onNodeWithTag("model-tooth-55").assert(modelShows("Mesial crown tilt"))
+        ui.onNodeWithText("Both").performScrollTo().performClick()
+        awaitModel(85)
+        ui.onNodeWithText("Multi-select").performClick()
+        ui.onNodeWithText("Permanent  ·  32").performClick()
+        awaitModel(31)
+        ui.onNodeWithTag("model-tooth-31").performClick()
+        awaitText("Add to 2 teeth")
+        ui.onNodeWithText("2D").performClick()
+        ui.onNodeWithTag("tooth-55").assertIsSelected()
+        ui.onNodeWithTag("tooth-31").assertIsSelected()
+    }
+
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun tabletChartShowsClinicalDetailsAndComparesExams() {
         openChart(Dentition.PERMANENT, ThemeMode.LIGHT)

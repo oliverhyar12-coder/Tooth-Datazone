@@ -7,6 +7,7 @@ import com.datazone.tooth.data.database.ToothDatabase
 import java.io.*
 import java.nio.ByteBuffer
 import com.datazone.tooth.data.database.BackupEvent
+import com.datazone.tooth.domain.chart.Condition
 import java.security.DigestInputStream
 import java.security.DigestOutputStream
 import java.security.MessageDigest
@@ -24,10 +25,11 @@ private val originalTables = listOf(
 
 private val tables = originalTables + listOf("treatment_steps", "record_events", "clinical_files", "clinical_file_parts")
 private const val LEGACY = 0x54445A34
-private const val MAGIC = 0x54445A35
+private const val TDZ5 = 0x54445A35
+private const val TDZ6 = 0x54445A36
 private const val FRAME_LIMIT = 900_000
 
-private fun header(index: Long, format: Int = MAGIC) = ByteBuffer.allocate(12).putInt(format).putLong(index).array()
+private fun header(index: Long, format: Int) = ByteBuffer.allocate(12).putInt(format).putLong(index).array()
 
 internal fun sha256() = MessageDigest.getInstance("SHA-256")
 internal fun MessageDigest.fingerprint() = digest().joinToString("") { "%02x".format(it) }
@@ -61,20 +63,26 @@ class ClinicBackup(private val database: ToothDatabase) {
         val context = currentCoroutineContext()
         val salt = randomBytes(16)
         val key = pinKey(passphrase, salt)
-        output.writeInt(MAGIC)
-        output.write(salt)
         var index = 0L
-        fun frame(bytes: ByteArray) {
-            context.ensureActive()
-            val cipher = encryptor(key)
-            cipher.updateAAD(header(index++))
-            val box = cipher.seal(bytes)
-            check(box.size <= FRAME_LIMIT)
-            output.writeInt(box.size)
-            output.write(box)
-        }
         database.withTransaction {
             val db = database.openHelper.writableDatabase
+            // An older reader cannot decode position findings, including superseded revisions.
+            // Choose the authenticated format inside the same snapshot as the exported rows.
+            val codes = Condition.entries.filter { it.axis != null }.joinToString { "'${it.name}'" }
+            val format = db.query("SELECT 1 FROM clinical_conditions WHERE code IN ($codes) LIMIT 1").use {
+                if (it.moveToFirst()) TDZ6 else TDZ5
+            }
+            output.writeInt(format)
+            output.write(salt)
+            fun frame(bytes: ByteArray) {
+                context.ensureActive()
+                val cipher = encryptor(key)
+                cipher.updateAAD(header(index++, format))
+                val box = cipher.seal(bytes)
+                check(box.size <= FRAME_LIMIT)
+                output.writeInt(box.size)
+                output.write(box)
+            }
             for (table in tables) {
                 frame(table.toByteArray())
                 db.query("SELECT * FROM $table ORDER BY rowid").use { cursor ->
@@ -84,8 +92,8 @@ class ClinicBackup(private val database: ToothDatabase) {
                 }
                 frame(byteArrayOf())
             }
+            frame("complete".toByteArray())
         }
-        frame("complete".toByteArray())
         output.flush()
         hash.fingerprint()
     }
@@ -105,7 +113,7 @@ class ClinicBackup(private val database: ToothDatabase) {
         var patients = 0L
         var entries = 0L
         val format = input.readInt()
-        check(format == MAGIC || format == LEGACY)
+        check(format == TDZ6 || format == TDZ5 || format == LEGACY)
         val source = if (format == LEGACY) originalTables else tables
         val key = pinKey(passphrase, ByteArray(16).also { input.readFully(it) })
         var index = 0L

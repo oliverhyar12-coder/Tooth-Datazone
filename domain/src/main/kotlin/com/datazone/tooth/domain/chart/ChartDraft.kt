@@ -59,6 +59,8 @@ private fun incompatible(a: Finding, b: Finding): Boolean {
         return a.faces.isEmpty() || b.faces.isEmpty() || a.faces.any { it in b.faces }
     }
     val pair = setOf(a.condition, b.condition)
+    if (a.condition.axis != null && a.condition.axis == b.condition.axis) return true
+    if (pair.any { it.axis != null } && Condition.RETAINED_ROOT in pair) return true
     if (Condition.HEALTHY in pair) return true
     if (Condition.OTHER in pair) return false
     // A missing natural tooth can have a replacement at that site.

@@ -1,6 +1,6 @@
 # Installation, signing and recovery
 
-Tooth Data Zone 1.0.0-rc.3 is a release candidate for acceptance testing. Use fictional data. Clinical deployment requires an approved signing identity, a release security review, tested backup recovery, clinical validation and a device management policy.
+Tooth Data Zone 1.0.0-rc.4 is a release candidate for acceptance testing. Use fictional data. Clinical deployment requires an approved signing identity, a release security review, tested backup recovery, clinical validation and a device management policy.
 
 ## Get an evaluation build
 
@@ -24,6 +24,10 @@ scripts/verify-update.py original.apk candidate.apk EXPECTED_SHA256_OF_CANDIDATE
 ```
 
 The script requires a higher Android version code, an identical application ID, a matching single verified signing certificate and the expected file digest. Treat the original APK as a trusted input. The verifier deliberately rejects signer changes and same-version rebuilds. If the original signing key is unavailable, keep the existing installation and use the separate evaluation package on synthetic data.
+
+### Backups with position observations
+
+If any examination contains a tilt or rotation observation, including a corrected or invalidated version, exported backups require 1.0.0-rc.4 or a later compatible reader. The app also reads earlier TDZ4 and TDZ5 backups. See [format details](MIGRATIONS.md).
 
 ## Update without clearing data
 

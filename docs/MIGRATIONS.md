@@ -76,3 +76,9 @@ The shared `verifyUpgrade` fixture constructs a version 1, 2, 3, 4 or 5 database
 On a failed upgrade, preserve the device, database, vault and signing identity. Investigate the error on a disposable reproduction. Do not clear app storage, remove a key, reinstall an older build or construct a replacement clinic. A previously verified version 4 or 5 backup can be restored on a separate empty installation. It cannot recover later changes.
 
 For a future change, increment the version, register an explicit migration, commit the new KSP export alongside earlier schemas and exercise each supported path on encrypted fixtures. Records belonging to a patient can reference `patients.id` through indexed foreign keys. Archiving must preserve associated data.
+
+## 1.0.0-rc.4 · Tooth position vocabulary
+
+The six position observations use the existing text condition code, tooth relationship and append-only revisions. No table, schema version, database key or migration changed. The application renders the current examination from those records. It stores no new model files or patient-specific copies.
+
+The writer checks the complete condition history inside the export transaction. When a position code exists, even in a superseded revision, it uses the authenticated **TDZ6** marker. Its 19-table layout is identical to TDZ5. Earlier apps reject the new marker before inserting rows they cannot read. Other backups still use TDZ5. This version reads TDZ4, TDZ5 and TDZ6. The backup marker is independent of Room version 6.

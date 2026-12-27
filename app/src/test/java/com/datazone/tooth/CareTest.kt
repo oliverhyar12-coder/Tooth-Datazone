@@ -170,6 +170,34 @@ class CareTest {
         }
     }
 
+    @Test fun positionFindingsSurviveBackupAndCorrectionsWithoutLeakingAcrossPatients() = runBlocking {
+        val phrase = UUID.randomUUID().toString()
+        val output = ByteArrayOutputStream()
+        ledger.backup.export(phrase, output)
+        assertEquals("TDZ5", String(output.toByteArray(), 0, 4, Charsets.US_ASCII))
+        dental.save(1, exam, 0, listOf(Change(21, Finding(Condition.MESIAL_OUT))))
+        val original = dental.revisions(1, exam).first().single()
+        val correction = Change(21, Finding(Condition.DISTAL_OUT), ChangeKind.CORRECT, original.id, "Wrong edge")
+        dental.save(1, exam, original.id, listOf(correction, Change(55, Finding(Condition.INNER_TILT))))
+        val other = dental.create(2, day, Dentition.MIXED, "")
+        output.reset()
+        ledger.backup.export(phrase, output)
+        val bytes = output.toByteArray()
+        assertEquals("TDZ6", String(bytes, 0, 4, Charsets.US_ASCII))
+        assertEquals(2L, ledger.backup.verify(phrase, bytes.inputStream()).patients)
+        database().useDatabase { copy ->
+            FinanceRepository(copy).backup.restore(phrase, bytes.inputStream())
+            val restored = LocalDentalRepository(copy)
+            val records = restored.revisions(1, exam).first()
+            assertEquals(original, records.first())
+            assertEquals(listOf(Condition.DISTAL_OUT, Condition.INNER_TILT), records.active().map { it.finding!!.condition })
+            assertTrue(restored.revisions(2, exam).first().isEmpty())
+            assertTrue(restored.revisions(2, other).first().isEmpty())
+        }
+        bytes[3] = '5'.code.toByte()
+        assertTrue(runCatching { ledger.backup.verify(phrase, bytes.inputStream()) }.isFailure)
+    }
+
     @Test fun attachmentAndTreatmentSurviveEncryptedRotation() = runBlocking {
         val pdf = "%PDF-1.7\n".toByteArray() + ByteArray(610000) { it.toByte() }
         val id = care.attach(1, "Example document", "application/pdf", pdf)

@@ -19,11 +19,13 @@ import com.datazone.tooth.core.util.displayDate
 import com.datazone.tooth.domain.chart.*
 import com.datazone.tooth.domain.patientNumber
 import com.datazone.tooth.presentation.components.*
+import com.datazone.tooth.presentation.chart.model3d.ModelViewport
+import com.datazone.tooth.presentation.chart.model3d.ViewMode
 import com.datazone.tooth.presentation.theme.ClinicLayout
 import com.datazone.tooth.presentation.patients.Load
 import com.datazone.tooth.presentation.theme.*
 
-internal enum class Tool { CREATE, HISTORY, SAVE, PICK, LEGEND }
+internal enum class Tool { CREATE, HISTORY, SAVE, PICK, INSPECT, LEGEND }
 
 @Composable
 fun DentalWorkspace(vm: DentalViewModel, startNew: Boolean, back: () -> Unit) {
@@ -49,6 +51,7 @@ fun DentalWorkspace(vm: DentalViewModel, startNew: Boolean, back: () -> Unit) {
     }
     BackHandler { changeScreen(back) }
     val data = state.data
+    val spatial = remember(vm) { ModelViewport() }
     Column(Modifier.fillMaxSize()) {
         ChartHeader(state, { changeScreen(back) }, vm::undo, { tool = Tool.SAVE })
         val info = data?.patient?.info
@@ -93,12 +96,12 @@ fun DentalWorkspace(vm: DentalViewModel, startNew: Boolean, back: () -> Unit) {
                             }
                             VerticalDivider()
                             Column(Modifier.weight(1f).fillMaxHeight().padding(if (width > 1080.dp) 16.dp else 8.dp)) {
-                                ChartBoard(state, vm, viewport, choose, Modifier.weight(1f))
+                                ChartBoard(state, vm, viewport, spatial, choose, Modifier.weight(1f))
                             }
                             VerticalDivider()
                             Surface(Modifier.width((width * .25f).coerceIn(274.dp, 360.dp)).fillMaxHeight()) {
                                 key(state.selection.focused, comparison?.exam?.id) {
-                                    Box(Modifier.verticalScroll(rememberScrollState())) { ToothDetails(state, vm, edit) }
+                                    Box(Modifier.verticalScroll(rememberScrollState())) { ToothDetails(state, vm, edit, spatial.enabled && comparison == null) }
                                 }
                             }
                         }
@@ -117,9 +120,10 @@ fun DentalWorkspace(vm: DentalViewModel, startNew: Boolean, back: () -> Unit) {
                                     Text("New exam")
                                 }
                             }
-                            val height = width.coerceAtMost(545.dp) * if (comparison != null) 1.9f else 1f
-                            ChartBoard(state, vm, viewport, choose, Modifier.height(height + 144.dp).padding(horizontal = 8.dp))
-                            Surface(Modifier.fillMaxWidth().padding(top = 8.dp)) { ToothDetails(state, vm, edit) }
+                            val height = width.coerceAtMost(545.dp) * (if (comparison != null) 1.9f else 1f) +
+                                (if (spatial.enabled && comparison == null) 72.dp else 0.dp)
+                            ChartBoard(state, vm, viewport, spatial, choose, Modifier.height(height + 144.dp).padding(horizontal = 8.dp))
+                            Surface(Modifier.fillMaxWidth().padding(top = 8.dp)) { ToothDetails(state, vm, edit, spatial.enabled && comparison == null) }
                         }
                     }
                 }
@@ -137,7 +141,12 @@ fun DentalWorkspace(vm: DentalViewModel, startNew: Boolean, back: () -> Unit) {
             ExamList(data, ::navigate)
         }
         Tool.LEGEND -> LegendDialog(::closeTool)
-        Tool.PICK -> ToothPicker(state, vm, ::closeTool)
+        Tool.PICK, Tool.INSPECT -> ToothPicker(state, vm, ::closeTool) {
+            if (tool == Tool.INSPECT) {
+                spatial.show(ViewMode.SINGLE)
+                closeTool()
+            }
+        }
         Tool.SAVE -> state.draft?.let { draft ->
             GlassDialog("Save chart changes?", ::closeTool, "Save changes", confirm = {
                 tool = null
@@ -272,7 +281,7 @@ private fun ColumnScope.ExamList(data: Workstation, navigate: (Long, Long?) -> U
 }
 
 @Composable
-private fun ToothPicker(state: DentalState, vm: DentalViewModel, close: () -> Unit) {
+private fun ToothPicker(state: DentalState, vm: DentalViewModel, close: () -> Unit, picked: () -> Unit) {
     val chart = state.chart ?: return
     GlassDialog("Select by FDI", close) {
         val mode = state.data?.comparison?.let {
@@ -286,6 +295,7 @@ private fun ToothPicker(state: DentalState, vm: DentalViewModel, close: () -> Un
                 teeth.forEach { tooth ->
                     FilterChip(tooth.fdi in state.selection.ids, {
                         vm.select(tooth.fdi)
+                        picked()
                         if (!state.selection.multiple) close()
                     }, label = { Text(tooth.fdi.toString()) }, modifier = Modifier.widthIn(min = 52.dp).padding(end = 4.dp))
                 }

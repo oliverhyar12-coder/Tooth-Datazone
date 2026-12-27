@@ -1,5 +1,11 @@
 # Tooth Data Zone change log
 
+## 1.0.0-rc.4 · Interactive 3D odontogram
+
+- Rotate and zoom both arches, one arch or an isolated tooth. Switch between permanent and primary positions in mixed dentition.
+- View the open exam’s recorded findings on anatomical templates. Record qualitative tooth tilt and rotation with the existing save, undo, correction and history workflow.
+- Keep Room at version 6. Protect backups containing position codes with a TDZ6 format marker so earlier readers reject them. Continue reading TDZ4 and TDZ5.
+
 ## 1.0.0-rc.3 · Gold theme and adaptive layout
 
 - Use gold, ivory and charcoal across both theme modes while retaining dedicated clinical and financial status colors.

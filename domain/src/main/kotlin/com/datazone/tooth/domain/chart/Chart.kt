@@ -3,11 +3,15 @@ package com.datazone.tooth.domain.chart
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 
+/** Qualitative observations only. No measured angle or scan is inferred. */
+enum class OrientationAxis { MESIODISTAL, FACIOLINGUAL, ROTATION }
+
 enum class Condition(
     val label: String,
     val code: String,
     val supportsFaces: Boolean = false,
     val canRecordProcedure: Boolean = false,
+    val axis: OrientationAxis? = null,
 ) {
     HEALTHY("Healthy tooth", "H"),
     CARIES("Dental caries", "Ca", true),
@@ -24,7 +28,13 @@ enum class Condition(
     RETAINED_ROOT("Retained root", "RR"),
     UNERUPTED("Unerupted tooth", "U"),
     EXTRACTED("Extracted tooth", "Ex", canRecordProcedure = true),
-    OTHER("Other clinical finding", "+", true);
+    OTHER("Other clinical finding", "+", true),
+    MESIAL_TILT("Mesial crown tilt", "Mt", axis = OrientationAxis.MESIODISTAL),
+    DISTAL_TILT("Distal crown tilt", "Dt", axis = OrientationAxis.MESIODISTAL),
+    FACIAL_TILT("Facial crown tilt", "Ft", axis = OrientationAxis.FACIOLINGUAL),
+    INNER_TILT("Lingual or palatal crown tilt", "Lt", axis = OrientationAxis.FACIOLINGUAL),
+    MESIAL_OUT("Rotation · mesial edge facial", "Mr", axis = OrientationAxis.ROTATION),
+    DISTAL_OUT("Rotation · distal edge facial", "Dr", axis = OrientationAxis.ROTATION);
 
     fun labelFor(type: RecordType) =
         if (this == FILLING && type == RecordType.COMPLETED) "Filling" else label

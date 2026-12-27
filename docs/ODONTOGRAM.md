@@ -12,6 +12,16 @@
 
 Examination dates are local calendar dates, inclusive of birth date and today. Same-day exams have distinct IDs and are ordered by descending ID. Exam identity, date, dentition and initial note are fixed once created. Findings belong to one exam. A new exam starts blank to avoid representing an earlier observation as a fresh assessment.
 
+## 3D view
+
+Choose **3D** in the chart toolbar. The starting view places the patient’s right on the left. Both arches open toward the viewer for visibility. Use **Upper** or **Lower** to inspect the chewing surfaces. Mixed exams offer separate permanent and primary views so the two generations do not obscure each other.
+
+- Drag with one finger to turn, pinch to zoom and move two fingers together to pan a magnified model. **Reset 3D view** restores the starting orientation and scale. Rotate and tilt actions are also available through accessibility controls.
+- Tap the visible part of a tooth or use **FDI**. Gold indicates the selection. Choose **Tooth** for an enlarged view including illustrative roots. Return to **Both** or **2D** without losing draft changes. Multiple selection can span arches and generations. Verify the entire list of FDI numbers before applying a finding.
+- A plain template means unassessed. A coloured area represents a recorded surface or a whole-tooth observation or procedure. Badges summarize findings, with ! for a flag, + for additional findings, or a check for a completed procedure. Read the detail panel for the full list, especially on overlapping surfaces. A missing or extracted site has an × when there is no recorded replacement. An implant without a recorded crown or bridge shows an abutment. Impacted and unerupted teeth use markers in the arch rather than inferred eruption positions.
+- For a single selected tooth, **Record tilt or rotation** offers six qualitative observations. Choose a direction, apply the finding and save the exam. Edit or correct the existing observation to reverse a direction. Opposite directions on one axis conflict. The model also follows pending changes, undo and invalidation. Earlier exams remain independent. Comparison uses the numbered 2D charts.
+- This is an illustration of documented findings. Templates do not predict anatomy from patient identifiers, age or notes. These meshes do not establish actual measurements, root anatomy, occlusion, eruption, lesion extent or implant dimensions. They cannot substitute for a scan or clinical examination. Have a dentist review orientation, terminology and all visual mappings before clinical use.
+
 ## FDI and anatomy conventions for clinical review
 
 The chart is drawn from the clinician’s view, with the patient’s right on the viewer’s left. The first digit identifies the quadrant, the second counts distally from the midline.
@@ -56,6 +66,9 @@ All conditions default to **Observed**. The clinician may explicitly choose **Co
 | U | Unerupted tooth | Whole |
 | Ex | Extracted tooth | Whole |
 | + | Other clinical finding | Whole or surfaces, description required |
+| Mt / Dt | Mesial / distal crown tilt | Whole |
+| Ft / Lt | Facial / lingual or palatal crown tilt | Whole |
+| Mr / Dr | Mesial / distal edge rotated toward the facial side | Whole |
 
 A trailing plus indicates additional entries. Select the tooth to read all codes and surfaces, especially when colour overlays overlap. The tooth code **M** for missing and the surface code **M** for mesial appear in separate contexts.
 
@@ -70,6 +83,10 @@ The Kotlin domain package `domain.chart` defines tooth anatomy, FDI layouts, rec
 The authenticated `ClinicSession` creates `LocalDentalRepository` over the existing SQLCipher Room connection. SQL projections retrieve exam summaries without loading clinical note text for every patient. Detail queries are scoped by patient and exam, or patient and tooth. The repository validates and writes under a Room transaction. [Migration details](MIGRATIONS.md) cover the schema and concurrency checks.
 
 Navigation Compose scopes a `DentalViewModel` to the open chart. Its StateFlow combines the patient, examination timeline, selected chart and optional comparison. The aggregate and detail queries must agree on the latest revision ID before display. Zoom, selection, dialogs, drafts and undo history use transient state. Canvas drawing, hit detection and accessibility nodes share tooth positions. Themes and form components come from the existing Material 3 design system.
+
+### Rendering
+
+The `presentation/chart/model3d` package maps the open, patient-scoped chart to FDI sites with active surface codes and status flags. Geometry follows the tooth class, jaw, side, generation and observed directions. A Kotlin renderer projects the meshes, interpolates lighting and keeps a depth buffer and visible FDI map for picking. A coroutine coalesces camera updates and reduces pixel resolution during gestures. Compose displays finished frames inside the protected window. The app writes no render files and needs no external model service. The same dental view model handles clinical writes from both views.
 
 ## Independent validation before care
 
