@@ -65,14 +65,14 @@ class MainActivity : FragmentActivity() {
                 LocalSaveableStateRegistry provides null,
                 LocalTextInteraction provides session::touch,
             ) {
-                DocumentHost(session::lock) { ToothApp(session, available, { session.requestBiometric(::showPrompt) }) { session.requestSetup(it, ::showPrompt) } }
+                DocumentHost(session::lock) { ToothApp(session, available, ::showPrompt) }
             }
         }
     }
 
-    private fun showPrompt(cipher: Cipher, enroll: Boolean) {
+    private fun showPrompt(cipher: Cipher, purpose: BiometricPurpose) {
         val info = BiometricPrompt.PromptInfo.Builder()
-            .setTitle(if (enroll) "Enable biometric unlock" else "Unlock Tooth Data Zone")
+            .setTitle(purpose.title)
             .setAllowedAuthenticators(BIOMETRIC_STRONG)
             .setNegativeButtonText("Cancel")
             .build()
@@ -107,7 +107,7 @@ class MainActivity : FragmentActivity() {
 }
 
 @Composable
-fun ToothApp(session: SessionViewModel, available: Boolean, biometric: () -> Unit, setupBiometric: ((com.datazone.tooth.domain.Clinic) -> Unit)? = null) {
+fun ToothApp(session: SessionViewModel, available: Boolean, showPrompt: (Cipher, BiometricPurpose) -> Unit) {
     val gate by session.gate.collectAsStateWithLifecycle()
     val busy by session.busy.collectAsStateWithLifecycle()
     val message by session.message.collectAsStateWithLifecycle()
@@ -119,9 +119,10 @@ fun ToothApp(session: SessionViewModel, available: Boolean, biometric: () -> Uni
         ) {
             when {
                 gate == Gate.Starting -> Splash()
-                open != null -> Workspace(open, session, busy, message, available, biometric)
+                open != null -> Workspace(open, session, busy, message, available) { session.requestBiometric(showPrompt, it) }
                 else -> PremiumBackground { Welcome(
-                    gate, busy, message, available, session::setup, session::login, biometric, session::refresh, setupBiometric,
+                    gate, busy, message, available, session::setup, session::login,
+                    { session.requestBiometric(showPrompt) }, session::refresh, { session.requestSetup(it, showPrompt) },
                 ) }
             }
         }

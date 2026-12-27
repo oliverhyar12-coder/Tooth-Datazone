@@ -15,6 +15,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.security.MessageDigest
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
@@ -170,10 +171,25 @@ class CredentialVault @Inject constructor(
     }
 
     @Synchronized
-    fun removePin(current: String) {
+    fun preparePinRemoval(current: String): Cipher {
         check(read().biometric.isNotEmpty())
         unlock(current).fill(0)
-        write(read().copy(wrapped = byteArrayOf()))
+        return prepareBiometric(enroll = false)
+    }
+
+    // Enrollment may have invalidated the biometric key since the PIN was last used.
+    // Verify a fresh per-use unlock of this exact clinic before dropping its PIN envelope.
+    @Synchronized
+    internal fun removePin(authenticated: Cipher, liveSecret: ByteArray) {
+        val record = read()
+        check(record.biometric.isNotEmpty() && record.wrapped.isNotEmpty())
+        val recovered = authenticated.open(record.biometric)
+        try {
+            check(MessageDigest.isEqual(recovered, liveSecret))
+            write(record.copy(wrapped = byteArrayOf()))
+        } finally {
+            recovered.fill(0)
+        }
     }
 
     @Synchronized

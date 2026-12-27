@@ -143,7 +143,7 @@ private fun Setup(busy: Boolean, message: String?, onSetup: (Clinic, String) -> 
     fun submit() {
         tried = true
         if (busy || clinic.errors().isNotEmpty()) return
-        if (onlyBiometric) setupBiometric?.invoke(clinic)
+        if (onlyBiometric && setupBiometric != null) setupBiometric(clinic)
         else if (pinError(pin, confirm) == null) onSetup(clinic, pin)
     }
     Text("Set up your clinic", style = type.headlineMedium)

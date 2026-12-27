@@ -23,13 +23,31 @@ class ClinicSession internal constructor(
     val finance = FinanceRepository(database)
     val dental: DentalRepository = LocalDentalRepository(database)
 
-    fun addPin(vault: CredentialVault, pin: String) = vault.setFirstPin(pin, secret)
+    private var closed = false
 
+    // A background lock must never wipe the key while an unlock method is being bound.
+    @Synchronized
+    fun addPin(vault: CredentialVault, pin: String) {
+        check(!closed)
+        vault.setFirstPin(pin, secret)
+    }
+
+    @Synchronized
+    fun removePin(vault: CredentialVault, authenticated: Cipher) {
+        check(!closed)
+        vault.removePin(authenticated, secret)
+    }
+
+    @Synchronized
     fun enableBiometric(vault: CredentialVault, authenticated: Cipher) {
+        check(!closed)
         vault.enroll(authenticated, secret)
     }
 
+    @Synchronized
     override fun close() {
+        if (closed) return
+        closed = true
         try {
             database.close()
         } finally {

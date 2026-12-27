@@ -56,7 +56,7 @@ internal enum class Section(val route: String, val label: String, val icon: Int)
 @Composable
 fun Workspace(
     open: Gate.Open, session: SessionViewModel, busy: Boolean, message: String?,
-    available: Boolean, biometric: () -> Unit,
+    available: Boolean, biometric: (pinToRemove: String?) -> Unit,
 ) {
     // All patient screens and cached query results share only this unlocked lifetime.
     val owner = remember(open.patients) {
@@ -163,8 +163,9 @@ fun Workspace(
                             Settings(
                                 open, available, busy, { nav.navigate("settings/edit") },
                                 { nav.navigate("settings/pin") },
-                                { if (open.biometric) session.disableBiometric() else biometric() },
-                                session::updatePreferences, session::lock, session::configurePin,
+                                { if (open.biometric) session.disableBiometric() else biometric(null) },
+                                session::updatePreferences, session::lock,
+                                { value, remove -> if (remove) biometric(value) else session.addPin(value) },
                             )
                         }
                         composable("settings/edit") {

@@ -43,7 +43,7 @@ fun Settings(
                     configurePin(value, remove)
                 }
             }) {
-            if (remove) Text("Biometrics will be the only way to unlock. Changing enrollment may permanently block access. Keep an encrypted backup.")
+            if (remove) Text("Enter your PIN, then verify biometrics. Biometrics will be the only way to unlock. Changing enrollment may permanently block access. Keep an encrypted backup.")
             PinInput(if (remove) "Current PIN" else "New PIN", value, { value = it })
             if (!remove) PinInput("Confirm PIN", repeat, { repeat = it })
         }
