@@ -34,6 +34,8 @@ jobs:
           if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
           fi
+      - name: Verify the update gate with disposable signed APKs
+        run: python3 scripts/test-update.py -v
       - name: Compile and assemble
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleEvaluation :app:assembleRelease :app:releaseInventory
       - name: Inspect release manifest, version and APK alignment
