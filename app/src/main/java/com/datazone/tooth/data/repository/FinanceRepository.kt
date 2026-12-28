@@ -98,6 +98,22 @@ class FinanceRepository(private val db: ToothDatabase) {
     }
 
     // A charge establishes a receivable. Only the separate linked payment enters income.
+    suspend fun itemize(patient: Long, currency: Tender, category: String, date: String,
+        lines: List<InvoiceLine>, method: Method, payment: Long): Long = db.withTransaction {
+        val bill = Entry(kind = EntryKind.CHARGE, currency = currency, amount = invoiceTotal(lines),
+            patientId = patient, date = date, method = method, category = category,
+            description = "Itemised · " + lines.joinToString(", ") { it.procedure }.take(440))
+        val id = save(bill, payment)
+        lines.forEach { db.clinical().insert(it.copy(id = 0, invoiceId = id)) }
+        id
+    }
+
+    suspend fun invoice(id: Long, revision: Int) = db.withTransaction {
+        val row = requireNotNull(dao.row(id))
+        require(row.entry.kind == EntryKind.CHARGE && row.entry.revision == revision && !row.entry.archived)
+        Triple(row, db.clinical().lines(id), db.clinical().payments(id))
+    }
+
     suspend fun save(item: Entry, initialPayment: Long = 0): Long = db.withTransaction {
         require(item.description.safeText(true) && item.supplier.safeText() && item.category.safeText()) {
             "Remove control characters from the entry."
@@ -112,6 +128,9 @@ class FinanceRepository(private val db: ToothDatabase) {
         require(!item.archived && item.revision == (old?.revision ?: 1) && old?.archived != true) { STALE }
         require(item.imageId == old?.imageId && item.seriesId == old?.seriesId && item.occurrence == (old?.occurrence ?: 0L))
         if (old != null) {
+            if (old.kind == EntryKind.CHARGE && db.clinical().lines(old.id).isNotEmpty()) {
+                require(old.amount == item.amount) { "Itemised totals are fixed. Reverse payments before archiving a mistaken bill." }
+            }
             require(item.patientId == old.patientId && item.invoiceId == old.invoiceId && item.procedureId == old.procedureId &&
                 item.kind == old.kind && item.currency == old.currency && item.cadence == old.cadence) { STALE }
             if (old.cadence != Cadence.ONCE) require(item.date == old.date) { "The start date anchors this series." }

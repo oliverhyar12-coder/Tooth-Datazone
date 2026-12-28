@@ -114,4 +114,50 @@ class ClinicalRepository(private val db: ToothDatabase) {
         dao.insert(mark)
         audit(patient, "Annotated photo #${mark.fileId}", mark.notes)
     }
+
+    suspend fun issue(patient: Patient, credentials: String, instructions: String, items: List<Medicine>) =
+        db.withTransaction {
+            val person = active(patient.id)
+            require(person.modifiedAt == patient.modifiedAt) { "Reopen the current patient record." }
+            val clinic = checkNotNull(db.clinic().clinic().first()).profile
+            require(credentials.isNotBlank() && credentials.safeText() && credentials.length <= 160) {
+                "Enter professional information up to 160 characters."
+            }
+            require(instructions.safeText(true) && instructions.length <= 2000) { "Use up to 2,000 characters." }
+            require(items.size in 1..20 && items.all { it.valid() }) {
+                "Complete medication, dosage, frequency and duration for each item (up to 160 characters each)."
+            }
+            val rx = Prescription(patientId = person.id, reference = "RX-" + java.util.UUID.randomUUID(),
+                date = LocalDate.now().toString(), patientName = person.name, birthDate = person.birthDate,
+                clinicName = clinic.name, dentist = clinic.dentist, phone = clinic.phone, address = clinic.address,
+                credentials = credentials.trim(), instructions = instructions.trim())
+            val id = dao.insert(rx)
+            items.forEach { dao.insert(it.copy(id = 0, rxId = id)) }
+            audit(person.id, "Prescription #$id", rx.reference)
+            id
+        }
+
+    suspend fun prescription(patient: Long, id: Long) = db.withTransaction {
+        requireNotNull(dao.prescription(patient, id)) to dao.medicines(id)
+    }
+}
+
+internal fun Medicine.valid() = listOf(medication, dosage, frequency, duration).all {
+    it.isNotBlank() && it.length <= 160 && it.safeText()
+}
+
+internal fun InvoiceLine.total(): Long {
+    require(procedure.isNotBlank() && procedure.safeText() && procedure.length <= 160) { "Enter a procedure." }
+    require(quantity in 1..999 && price in 1..MAX_AMOUNT && tax in 0..MAX_AMOUNT) {
+        "Check quantity (1–999), price and tax."
+    }
+    val gross = Math.multiplyExact(price, quantity.toLong())
+    require(discount in 0..gross) { "Discount exceeds the line amount." }
+    return Math.addExact(gross - discount, tax).also { require(it <= MAX_AMOUNT) { "Line exceeds the limit." } }
+}
+
+internal fun invoiceTotal(lines: List<InvoiceLine>): Long {
+    require(lines.size in 1..50)
+    return lines.fold(0L) { sum, line -> Math.addExact(sum, line.total()) }
+        .also { require(it in 1..MAX_AMOUNT) { "Check the invoice total." } }
 }

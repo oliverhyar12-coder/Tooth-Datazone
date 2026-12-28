@@ -42,6 +42,9 @@ enum class Operation(val title: String, val mime: String, val file: String? = nu
     IMAGE("Attach receipt", "image/*"),
     SNAPSHOT("Save encrypted backup", "application/octet-stream", "snapshot.tdz"),
     INVOICE("Save treatment invoice", "application/pdf", "invoice.pdf"),
+    RX_SAVE("Save PDF", "application/pdf", "prescription.pdf"),
+    RX_PRINT("Print", "application/pdf"),
+    RX_SHARE("Share", "application/zip", "prescription.pdf"),
     CAMERA("Record clinical photo", "image/jpeg"),
     PHOTO("Import clinical photo", "image/*"),
     ADD_FILE("Attach clinical file", "*/*"),
@@ -102,7 +105,7 @@ fun DocumentHost(lock: () -> Unit, content: @Composable () -> Unit) {
             if (request != null || bridge.pending != null) return@start
             // Do not depend on the picker causing onStop (multi-window and overlays).
             lock()
-            if (job.task == Operation.PRINT) {
+            if (job.task in listOf(Operation.PRINT, Operation.RX_PRINT, Operation.RX_SHARE)) {
                 bridge.pending = job to Uri.EMPTY
                 return@start
             }
@@ -177,12 +180,32 @@ fun DocumentConfirmation(clinic: Clinic) {
                 scope.launch {
                     try {
                         val repo = vm.repo
-                        val result = if (job.task == Operation.PRINT) {
-                            val bytes = withContext(Dispatchers.IO) {
-                                ByteArrayOutputStream().also { writeReceipt(repo.entryFor(job), clinic, it) }.toByteArray()
+                        val result = if (job.task == Operation.RX_SHARE) {
+                            val zip = withContext(Dispatchers.IO) {
+                                ByteArrayOutputStream().also { stream ->
+                                    ProtectedDocument.write(stream, "prescription.pdf", pass) {
+                                        writePrescription(repo.clinical.prescription(job.patient, job.id), it)
+                                    }
+                                }.toByteArray()
                             }
-                            LocalPrint("Tooth Data Zone receipt", bytes).launch(context)
-                            "Receipt sent to the Android print dialog"
+                            val shared = TransferProvider.grant(context, zip)
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "application/zip"
+                                putExtra(Intent.EXTRA_STREAM, shared)
+                                clipData = android.content.ClipData.newRawUri("Protected document", shared)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "Share encrypted prescription"))
+                            "Opened protected sharing"
+                        } else if (job.task == Operation.PRINT || job.task == Operation.RX_PRINT) {
+                            val bytes = withContext(Dispatchers.IO) {
+                                ByteArrayOutputStream().also {
+                                    if (job.task == Operation.RX_PRINT) writePrescription(repo.clinical.prescription(job.patient, job.id), it)
+                                    else writeReceipt(repo.entryFor(job), clinic, it)
+                                }.toByteArray()
+                            }
+                            LocalPrint("Tooth Data Zone", bytes).launch(context)
+                            "Document sent to the Android print dialog"
                         } else withContext(Dispatchers.IO) {
                             val files = context.contentResolver
                             when (job.task) {
@@ -267,6 +290,8 @@ fun DocumentConfirmation(clinic: Clinic) {
         }) {
         when (job.task) {
             Operation.VERIFY -> Text("Authenticate every backup frame and check the file structure without replacing any records.")
+            Operation.RX_SAVE, Operation.RX_SHARE -> Text("Release an encrypted copy of prescription #${job.id} for ${patientNumber(job.patient)}?")
+            Operation.RX_PRINT -> Text("Print prescription #${job.id}? A print service may retain a readable copy.")
             Operation.PRINT -> Text("Send payment #${job.id} to Android printing? A trusted print service is required. A print spool or saved PDF may keep a readable copy.")
             Operation.BACKUP -> Text("Use 16–256 characters with at least 8 different characters. Keep the passphrase separately to recover the clinic, images and clinical history.")
             Operation.RESTORE -> Text("Restore into a new, empty clinic. This replaces clinic details and preferences and keeps this installation’s unlock credentials.")
@@ -319,7 +344,11 @@ private suspend fun FinanceRepository.entryFor(job: Transfer): LedgerRow =
 private suspend fun FinanceRepository.writeDocument(job: Transfer, clinic: Clinic, out: java.io.OutputStream) {
     when (job.task) {
         Operation.RECEIPT -> writeReceipt(entryFor(job), clinic, out)
-        Operation.INVOICE -> writeInvoice(entryFor(job), clinic, out)
+        Operation.RX_SAVE -> writePrescription(clinical.prescription(job.patient, job.id), out)
+        Operation.INVOICE -> {
+            val (bill, lines, payments) = invoice(job.id, job.revision)
+            writeInvoice(bill, clinic, out, lines, payments)
+        }
         Operation.SAVE_IMAGE, Operation.SAVE_PNG, Operation.SAVE_PDF -> {
             val bytes = care.read(job.patient, job.id)
             try { out.write(bytes) } finally { bytes.fill(0) }

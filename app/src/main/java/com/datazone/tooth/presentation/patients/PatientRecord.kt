@@ -1,5 +1,7 @@
 package com.datazone.tooth.presentation.patients
 
+import com.datazone.tooth.presentation.finance.Prescriptions
+
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -146,6 +148,7 @@ fun PatientRecord(
                     }
                 }
                 if (section == ProfileSection.OVERVIEW) {
+                    Prescriptions(patient)
                     PhotoGallery(patient)
                     PlanManager(patient) { chart(id, it) }
                     TreatmentTimeline(patient) { chart(id, it) }

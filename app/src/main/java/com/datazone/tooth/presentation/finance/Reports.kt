@@ -10,7 +10,10 @@ import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import android.print.*
-import com.datazone.tooth.data.database.LedgerRow
+import com.datazone.tooth.data.database.*
+import com.datazone.tooth.data.database.Entry
+import com.datazone.tooth.data.repository.total
+import com.datazone.tooth.data.repository.invoiceTotal
 import com.datazone.tooth.data.repository.Statement
 import com.datazone.tooth.domain.Clinic
 import com.datazone.tooth.domain.finance.*
@@ -56,7 +59,15 @@ private class Paper(private val clinic: Clinic, private val title: String) : Aut
         pen.color = Color.WHITE
         pen.textSize = 17f
         pen.typeface = Typeface.DEFAULT_BOLD
-        canvas.drawText("Tooth Data Zone", 36f, 42f, pen)
+        pen.color = Color.rgb(231, 190, 112)
+        canvas.drawCircle(53f, 36f, 19f, pen)
+        pen.color = ink
+        pen.textAlign = Paint.Align.CENTER
+        val initials = clinic.name.split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1) }
+        canvas.drawText(initials.uppercase(), 53f, 42f, pen)
+        pen.textAlign = Paint.Align.LEFT
+        pen.color = Color.WHITE
+        canvas.drawText("Tooth Data Zone", 85f, 42f, pen)
         pen.textSize = 12f
         canvas.drawText(title, 554f - pen.measureText(title), 42f, pen)
         pen.color = teal
@@ -122,7 +133,33 @@ fun writeReport(statement: Statement, clinic: Clinic, output: OutputStream) {
     }
 }
 
-fun writeInvoice(row: LedgerRow, clinic: Clinic, output: OutputStream) {
+fun writePrescription(record: Pair<Prescription, List<Medicine>>, output: OutputStream) {
+    val (rx, items) = record
+    require(items.isNotEmpty() && items.all { it.rxId == rx.id })
+    val age = java.time.Period.between(LocalDate.parse(rx.birthDate), LocalDate.parse(rx.date)).years
+    Paper(Clinic(rx.clinicName, rx.dentist, rx.phone, rx.address), "Prescription").use { page ->
+        page.line(rx.dentist + "    /    " + rx.credentials)
+        page.line(rx.phone + "    /    " + rx.address)
+        page.line(rx.reference, true)
+        page.line(rx.date + "    /    " + patientNumber(rx.patientId))
+        page.line(rx.patientName + "    /    Age " + age, true)
+        items.forEachIndexed { i, item ->
+            page.line("${i+1}.  ${item.medication}", true)
+            page.line("Dosage    ${item.dosage}")
+            page.line("Frequency    ${item.frequency}     /     Duration    ${item.duration}")
+        }
+        if (rx.instructions.isNotBlank()) {
+            page.line("Additional instructions", true)
+            page.line(rx.instructions)
+        }
+        page.line("")
+        page.line("Dentist signature    __________________________________")
+        page.finish(output)
+    }
+}
+
+fun writeInvoice(row: LedgerRow, clinic: Clinic, output: OutputStream,
+    lines: List<InvoiceLine> = emptyList(), payments: List<Entry> = emptyList()) {
     val entry = row.entry
     require(entry.kind == EntryKind.CHARGE && !entry.archived)
     val currency = entry.currency
@@ -134,6 +171,18 @@ fun writeInvoice(row: LedgerRow, clinic: Clinic, output: OutputStream) {
         page.line(entry.category, true)
         entry.procedureId?.let { page.line("Chart procedure #$it") }
         if (entry.description.isNotBlank()) page.line(entry.description)
+        val items = lines.ifEmpty { listOf(InvoiceLine(invoiceId = entry.id, procedure = entry.category,
+            quantity = 1, price = entry.amount, discount = 0, tax = 0)) }
+        require(items.all { it.invoiceId == entry.id } && invoiceTotal(items) == entry.amount)
+        items.forEach { line ->
+            page.line(line.procedure, true)
+            page.line("${line.quantity} x ${currency.format(line.price)}    Discount ${currency.format(line.discount)}    Tax ${currency.format(line.tax)}")
+            page.line("Line total    ${currency.format(line.total())}")
+        }
+        payments.forEach {
+            require(it.invoiceId == entry.id && it.currency == currency && it.patientId == entry.patientId)
+            page.line("${it.date}    ${it.method.label}    ${currency.format(it.amount)}")
+        }
         page.line("Invoice amount    $currency    ${currency.format(entry.amount)}")
         page.line("Payments through ${LocalDate.now()}    ${currency.format(row.paid)}")
         page.line("${row.status}    /    Balance due    ${currency.format(row.remaining)}", true)

@@ -20,7 +20,7 @@ internal object ProtectedDocument {
         content: suspend (OutputStream) -> Unit,
     ) {
         require(accepts(passphrase))
-        require(name in setOf("clinic.csv", "statement.pdf", "invoice.pdf", "receipt.pdf",
+        require(name in setOf("clinic.csv", "statement.pdf", "invoice.pdf", "prescription.pdf", "receipt.pdf",
             "document.pdf", "image.jpg", "image.png"))
         val password = passphrase.toCharArray()
         try {

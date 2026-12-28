@@ -28,6 +28,27 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 class CareTest {
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun issuedDocumentsKeepPatientAndFinancialIdentity() = runBlocking {
+        val person = patients.find(1).first()!!
+        val clinic = ledger.clinical
+        val medicine = com.datazone.tooth.data.database.Medicine(medication = "Fictional example", dosage = "Sample",
+            frequency = "Test frequency", duration = "Test duration")
+        assertTrue(runCatching { clinic.issue(person, "Test", "", listOf(medicine.copy(dosage = ""))) }.isFailure)
+        val id = clinic.issue(person, "Test", "Synthetic", listOf(medicine))
+        assertTrue(runCatching { clinic.prescription(2, id) }.isFailure)
+        assertEquals(medicine.medication, clinic.prescription(1, id).second.single().medication)
+        val line = com.datazone.tooth.data.database.InvoiceLine(procedure = "Example", quantity = 2, price = 700,
+            discount = 150, tax = 50)
+        val bill = ledger.itemize(1, Tender.USD, services.first(), day.toString(), listOf(line, line), Method.CARD, 100)
+        val (row, lines, receipts) = ledger.invoice(bill, 1)
+        assertEquals(2600L, row.entry.amount)
+        assertEquals(2500L, row.remaining)
+        assertEquals(100L, receipts.single().amount)
+        assertTrue(runCatching { ledger.save(row.entry.copy(amount = 3000)) }.isFailure)
+        assertTrue(runCatching { invoiceTotal(listOf(line.copy(discount = 1500))) }.isFailure)
+        assertEquals(row.entry.amount, invoiceTotal(lines))
+    }
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun photoStoresClinicalCopyAndRetainsArchivedMarks() = runBlocking {
         val bitmap = android.graphics.Bitmap.createBitmap(50, 60, android.graphics.Bitmap.Config.ARGB_8888)
         val bytes = ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()

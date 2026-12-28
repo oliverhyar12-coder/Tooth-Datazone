@@ -32,6 +32,7 @@ fun PatientFinance(patient: Patient) {
                     AmountLine("Total paid", currency.format(paid), emerald)
                     AmountLine("Remaining balance", currency.format(cost - paid), colors.primary)
                     if (!patient.archived) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ItemisedInvoice(patient, currency)
                         GlassButton("New invoice", { vm.show(Sheet.Editor(EntryKind.CHARGE, person)) }, icon = R.drawable.ic_plus)
                         if (paid < cost) TextButton({ vm.show(Sheet.Editor(EntryKind.INCOME, person)) }) {
                             Text("Record payment")
