@@ -17,7 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import com.datazone.tooth.data.database.encryptedStorage
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -38,7 +38,6 @@ class ProcessRecoveryTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assertEquals(1, Settings.Global.getInt(context.contentResolver, Settings.Global.AIRPLANE_MODE_ON))
         assertEquals(PackageManager.PERMISSION_DENIED, context.checkSelfPermission(Manifest.permission.INTERNET))
-        System.loadLibrary("sqlcipher")
         val name = "qa-$id.db"
         val marker = File(context.filesDir, "qa-$id.ready")
         val state = PrivateState(context, "qa-$id.secret")
@@ -51,7 +50,7 @@ class ProcessRecoveryTest {
         } else Base64.decode(checkNotNull(state.read()), Base64.NO_WRAP)
         try {
             Room.databaseBuilder(context, ToothDatabase::class.java, name)
-                .openHelperFactory(SupportOpenHelperFactory(secret)).build().useDatabase { db ->
+                .openHelperFactory(encryptedStorage(secret)).build().useDatabase { db ->
                     if (phase == "prepare") {
                         seedRegister(db, 10000)
                         checkRegister(db, fullScan = false)

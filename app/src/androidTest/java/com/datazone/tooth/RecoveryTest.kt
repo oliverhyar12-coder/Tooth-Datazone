@@ -22,7 +22,7 @@ import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import com.datazone.tooth.data.database.encryptedStorage
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,19 +36,44 @@ class RecoveryTest {
         val secret = ByteArray(32).also(SecureRandom()::nextBytes)
         try {
             Room.databaseBuilder(context, ToothDatabase::class.java, name)
-                .openHelperFactory(SupportOpenHelperFactory(secret)).build().useDatabase { work(it) }
+                .openHelperFactory(encryptedStorage(secret)).build().useDatabase { work(it) }
         } finally {
             context.deleteDatabase(name)
             secret.fill(0)
         }
     }
 
+    @Test fun openingWithAnUnrelatedKeyDoesNotResetTheEncryptedClinic() = runBlocking {
+        val name = "preservation-${UUID.randomUUID()}.db"
+        val file = context.getDatabasePath(name)
+        check(!file.exists())
+        val original = ByteArray(32).also(SecureRandom()::nextBytes)
+        val other = ByteArray(32).also(SecureRandom()::nextBytes)
+        fun open(key: ByteArray) = Room.databaseBuilder(context, ToothDatabase::class.java, name)
+            .openHelperFactory(encryptedStorage(key)).build()
+        val sample = PatientInfo("Fictional Example", "1990-01-03", phone = "2025550181")
+        try {
+            open(original).useDatabase { LocalPatientRepository(it).add(sample) }
+            val before = file.readBytes()
+            assertTrue(before.isNotEmpty())
+            val failed = runCatching { open(other).useDatabase { it.patients().count().first() } }
+            assertTrue(failed.isFailure)
+            assertTrue(file.exists() && before.contentEquals(file.readBytes()))
+            open(original).useDatabase {
+                assertEquals(sample, LocalPatientRepository(it).find(1).first()!!.info)
+            }
+        } finally {
+            context.deleteDatabase(name)
+            original.fill(0)
+            other.fill(0)
+        }
+    }
+
     @Test fun patientModelsAfterEncryptedReopen() = runBlocking {
-        System.loadLibrary("sqlcipher")
         val name = "model-${UUID.randomUUID()}.db"
         val key = ByteArray(32).also(SecureRandom()::nextBytes)
         fun open() = Room.databaseBuilder(context, ToothDatabase::class.java, name)
-            .openHelperFactory(SupportOpenHelperFactory(key.copyOf())).build()
+            .openHelperFactory(encryptedStorage(key.copyOf())).build()
         try {
             open().useDatabase { db ->
                 val patients = LocalPatientRepository(db)
@@ -87,7 +112,6 @@ class RecoveryTest {
     }
 
     @Test fun encryptedTransferAcrossDifferentDatabaseKeys() = runBlocking {
-        System.loadLibrary("sqlcipher")
         val day = LocalDate.of(2025, 3, 6)
         val phrase = UUID.randomUUID().toString()
         val bytes = ByteArrayOutputStream()
@@ -112,10 +136,19 @@ class RecoveryTest {
         }
         temporaryClinic { db ->
             val repo = FinanceRepository(db)
+            val proof = repo.backup.verify(phrase, bytes.toByteArray().inputStream())
+            assertEquals(1L, proof.patients)
+            assertEquals(3L, proof.entries)
+            assertEquals(0L, db.patients().count().first())
+            val truncated = bytes.toByteArray().copyOf(bytes.size() - 1)
+            assertTrue(runCatching { repo.backup.restore(phrase, truncated.inputStream()) }.isFailure)
+            assertEquals(0L, db.patients().count().first())
+            assertTrue(repo.backup.history(1).first().isEmpty())
             repo.backup.restore(phrase, bytes.toByteArray().inputStream())
             assertEquals(1, LocalDentalRepository(db).exams(1).first().single().count)
             assertEquals(16, repo.procedures(1).single().fdi)
             assertEquals(800L, repo.debts(Tender.USD).first().single().due)
+            assertEquals(800L, repo.outstanding(Tender.USD).first())
             val invoice = repo.invoices(1, Tender.USD).first().single()
             val clinic = LocalClinicRepository(db).observeClinic().first()!!
             val output = ByteArrayOutputStream()
