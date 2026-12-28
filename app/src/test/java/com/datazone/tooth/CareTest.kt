@@ -27,6 +27,24 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class CareTest {
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun photoStoresClinicalCopyAndRetainsArchivedMarks() = runBlocking {
+        val bitmap = android.graphics.Bitmap.createBitmap(50, 60, android.graphics.Bitmap.Config.ARGB_8888)
+        val bytes = ByteArrayOutputStream().also { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val clinic = ledger.clinical
+        val plan = care.plan(1, exam, 55, Condition.FILLING, emptySet(), "")
+        val row = com.datazone.tooth.data.database.ClinicalPhoto(0, com.datazone.tooth.data.database.Phase.BEFORE,
+            day.toString(), plan, 55, "Sample")
+        assertTrue(runCatching { clinic.photo(2, row, bytes.clone()) }.isFailure)
+        clinic.photo(1, row, bytes)
+        val id = clinic.photos(1, false, plan, 5).first().single().photo.fileId
+        clinic.annotate(1, com.datazone.tooth.data.database.PhotoMark(fileId = id, xPermille = 100, yPermille = 200, notes = "Sample"))
+        care.archive(1, id, true)
+        assertTrue(clinic.photos(1, false, plan, 5).first().isEmpty())
+        care.archive(1, id, false)
+        assertEquals("Sample", clinic.marks(id).first().single().notes)
+        assertTrue(clinic.photos(2, false, null, 5).first().isEmpty())
+    }
 
     @Test fun stablePlanAndMedicalReviewIsolation() = runBlocking {
         val root = care.plan(1, exam, 55, Condition.FILLING, emptySet(), "")

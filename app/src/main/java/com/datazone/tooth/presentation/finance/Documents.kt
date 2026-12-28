@@ -1,6 +1,9 @@
 package com.datazone.tooth.presentation.finance
 
 import android.app.Activity
+import androidx.activity.result.PickVisualMediaRequest
+import com.datazone.tooth.core.security.TransferProvider
+import java.time.LocalDate
 import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
@@ -39,6 +42,8 @@ enum class Operation(val title: String, val mime: String, val file: String? = nu
     IMAGE("Attach receipt", "image/*"),
     SNAPSHOT("Save encrypted backup", "application/octet-stream", "snapshot.tdz"),
     INVOICE("Save treatment invoice", "application/pdf", "invoice.pdf"),
+    CAMERA("Record clinical photo", "image/jpeg"),
+    PHOTO("Import clinical photo", "image/*"),
     ADD_FILE("Attach clinical file", "*/*"),
     SAVE_PDF("Save attachment", "application/pdf", "document.pdf"),
     SAVE_PNG("Save attachment", "image/png", "image.png"),
@@ -76,6 +81,22 @@ fun DocumentHost(lock: () -> Unit, content: @Composable () -> Unit) {
             else bridge.failed = true
         }
     }
+    val context = LocalContext.current
+    var output by remember { mutableStateOf<Uri?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val success = result.resultCode == Activity.RESULT_OK
+        val job = request
+        val uri = output
+        request = null
+        output = null
+        if (success && uri != null && job != null) bridge.pending = job to uri
+        else uri?.let(TransferProvider::discard)
+    }
+    val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        val job = request
+        request = null
+        if (uri?.scheme == ContentResolver.SCHEME_CONTENT && job != null) bridge.pending = job to uri
+    }
     SideEffect {
         bridge.launch = start@{ job ->
             if (request != null || bridge.pending != null) return@start
@@ -95,8 +116,21 @@ fun DocumentHost(lock: () -> Unit, content: @Composable () -> Unit) {
             }
             request = job
             try {
-                launcher.launch(intent)
+                when (job.task) {
+                    Operation.CAMERA -> {
+                        val uri = TransferProvider.grant(context)
+                        output = uri
+                        val capture = ActivityResultContracts.TakePicture().createIntent(context, uri)
+                        capture.clipData = android.content.ClipData.newRawUri("Capture", uri)
+                        capture.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                        camera.launch(capture)
+                    }
+                    Operation.PHOTO -> photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    else -> launcher.launch(intent)
+                }
             } catch (_: Exception) {
+                output?.let(TransferProvider::discard)
+                output = null
                 request = null
                 bridge.failed = true
             }
@@ -114,6 +148,10 @@ fun DocumentConfirmation(clinic: Clinic) {
         GlassDialog("File unavailable", { documents.failed = false }) { Text("Choose a local document provider.") }
     }
     val (job, uri) = documents.pending ?: return
+    var phase by remember { mutableStateOf(Phase.BEFORE) }
+    var captured by remember { mutableStateOf(LocalDate.now().toString()) }
+    var tooth by remember { mutableStateOf("") }
+    var plan by remember { mutableStateOf<Long?>(null) }
     val backup = job.task in setOf(Operation.BACKUP, Operation.RESTORE, Operation.VERIFY)
     var label by remember(job) { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
@@ -121,7 +159,10 @@ fun DocumentConfirmation(clinic: Clinic) {
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    GlassDialog(job.task.title, { documents.pending = null }, if (job.task == Operation.RESTORE) "Restore" else "Confirm",
+    GlassDialog(job.task.title, {
+        if (job.task == Operation.CAMERA) TransferProvider.discard(uri)
+        documents.pending = null
+    }, if (job.task == Operation.RESTORE) "Restore" else "Confirm",
         busy, error, confirm = {
             if (job.task == Operation.BACKUP && (!strongPassphrase(pass) || pass != confirm)) {
                 error = "Use a matching passphrase with 16–256 characters, at least 8 different characters and no outer spaces."
@@ -145,6 +186,18 @@ fun DocumentConfirmation(clinic: Clinic) {
                         } else withContext(Dispatchers.IO) {
                             val files = context.contentResolver
                             when (job.task) {
+                                Operation.CAMERA, Operation.PHOTO -> {
+                                    val bytes = if (job.task == Operation.CAMERA) TransferProvider.capture(uri)
+                                        else files.openInputStream(uri)!!.use { it.readBounded(12 * 1024 * 1024) }
+                                    try {
+                                        repo.clinical.photo(job.patient, ClinicalPhoto(0, phase, captured, plan,
+                                            tooth.trim().takeIf(String::isNotEmpty)?.toInt(), label), bytes)
+                                    } finally {
+                                        bytes.fill(0)
+                                    }
+                                    if (job.task == Operation.CAMERA) TransferProvider.discard(uri)
+                                    "Photo saved in the encrypted gallery"
+                                }
                                 Operation.ADD_FILE -> {
                                     val bytes = files.openInputStream(uri)!!.use { it.readBounded(CareRepository.MAX_FILE_BYTES) }
                                     try {
@@ -199,6 +252,7 @@ fun DocumentConfirmation(clinic: Clinic) {
                     } catch (_: Exception) {
                         error = when (job.task) {
                             Operation.IMAGE -> "Couldn’t attach this receipt. Choose a readable image up to 16 MiB and check the expense is still current."
+                            Operation.PHOTO, Operation.CAMERA -> "Check the date, FDI number and image. Use a JPEG or PNG up to 12 MiB."
                             Operation.ADD_FILE -> "Check the patient, label and file. Choose a JPEG, PNG or PDF up to 8 MiB."
                             Operation.PRINT -> "Couldn’t start printing. Check your print service and reopen the payment."
                             Operation.RESTORE -> "Restore failed. Check the passphrase, file and empty clinic requirement."
@@ -217,6 +271,22 @@ fun DocumentConfirmation(clinic: Clinic) {
             Operation.BACKUP -> Text("Use 16–256 characters with at least 8 different characters. Keep the passphrase separately to recover the clinic, images and clinical history.")
             Operation.RESTORE -> Text("Restore into a new, empty clinic. This replaces clinic details and preferences and keeps this installation’s unlock credentials.")
             Operation.IMAGE -> Text("Save this receipt with expense #${job.id} in encrypted storage? Choose an image up to 16 MiB.")
+            Operation.CAMERA, Operation.PHOTO -> {
+                Text("Save clinical copy for ${patientNumber(job.patient)} · up to 2048 px")
+                Options(phase, Phase.entries, { it.name }, { phase = it })
+                DateField("Captured", captured) { captured = it }
+                Live(job.patient, read = { vm.repo.clinical.courses(job.patient) }) { courses ->
+                    val plans = courses.associateBy { it.id }
+                    Options(plan, listOf(null) + plans.keys, { id ->
+                        plans[id]?.let { "#$id · FDI ${it.current.fdi} · ${it.current.step.code}" } ?: "No linked treatment"
+                    }, {
+                        plan = it
+                        tooth = plans[it]?.current?.fdi?.toString().orEmpty()
+                    })
+                }
+                if (plan == null) GlassTextField("FDI tooth (optional)", tooth, { tooth = it })
+                GlassTextField("Clinical notes", label, { label = it }, lines = 3)
+            }
             Operation.ADD_FILE -> {
                 Live(job.patient, read = { vm.patients.find(job.patient) }) { person ->
                     if (person == null || person.archived) Text("Patient unavailable.")

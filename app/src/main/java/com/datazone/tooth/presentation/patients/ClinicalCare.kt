@@ -95,6 +95,7 @@ internal fun PlanManager(patient: Patient, open: (Long) -> Unit) = key(patient.i
                         Text(item.step.notes.ifBlank { "No progress notes" })
                         TextButton({ open(item.examId) }) { Text("Open chart") }
                         PlanDetails(patient, plan)
+                        PhotoGallery(patient, plan.id)
                     }
                 }
             }

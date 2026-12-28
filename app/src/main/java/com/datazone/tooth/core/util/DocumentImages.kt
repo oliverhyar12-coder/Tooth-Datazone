@@ -72,3 +72,31 @@ internal fun receiptImage(input: InputStream): ByteArray {
         bitmap.recycle()
     }
 }
+
+// Normalize orientation and discard EXIF locations before storing an annotated clinical copy.
+internal fun clinicalJpeg(bytes: ByteArray): ByteArray {
+    val orientation = android.media.ExifInterface(bytes.inputStream())
+        .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)
+    check(clinicalMime(bytes).startsWith("image/"))
+    val source = decodePreview(bytes, 2048)
+    val transform = android.graphics.Matrix().apply {
+        when (orientation) {
+            2 -> setScale(-1f, 1f)
+            3 -> setRotate(180f)
+            4 -> setScale(1f, -1f)
+            5 -> { setRotate(90f); postScale(-1f, 1f) }
+            6 -> setRotate(90f)
+            7 -> { setRotate(-90f); postScale(-1f, 1f) }
+            8 -> setRotate(-90f)
+        }
+    }
+    val rotated = Bitmap.createBitmap(source, 0, 0, source.width, source.height, transform, true)
+    if (rotated !== source) source.recycle()
+    return try {
+        val out = ByteArrayOutputStream()
+        check(rotated.compress(Bitmap.CompressFormat.JPEG, 94, out))
+        out.toByteArray()
+    } finally {
+        rotated.recycle()
+    }
+}

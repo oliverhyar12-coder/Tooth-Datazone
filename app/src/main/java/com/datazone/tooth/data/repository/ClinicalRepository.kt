@@ -76,4 +76,42 @@ class ClinicalRepository(private val db: ToothDatabase) {
         dao.insert(PlanSession(planId = plan.id, date = date, notes = notes.trim()))
         audit(patient, "Session · plan #${plan.id}", date)
     }
+
+    fun photos(patient: Long, archived: Boolean, plan: Long?, limit: Int, offset: Int = 0) = dao.photos(patient, archived, plan, limit, offset)
+    fun marks(file: Long) = dao.marks(file)
+
+    suspend fun photo(patient: Long, photo: ClinicalPhoto, bytes: ByteArray) {
+        require(photo.notes.safeText(true) && photo.notes.length <= 2000)
+        require(photo.date.length == 10 && LocalDate.parse(photo.date) <= LocalDate.now())
+        require(photo.fdi == null || Tooth.from(photo.fdi) != null)
+        val jpeg = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            com.datazone.tooth.core.util.clinicalJpeg(bytes)
+        }
+        try {
+            db.withTransaction {
+                val person = active(patient)
+                require(photo.date >= person.birthDate)
+                if (photo.planId != null) {
+                    val plan = courses(patient).first().single { it.id == photo.planId }
+                    require(photo.fdi == plan.current.fdi)
+                }
+                val label = "${photo.phase} · ${photo.date}" + (photo.fdi?.let { " · FDI $it" } ?: "")
+                val file = CareRepository(db).attach(patient, label, "image/jpeg", jpeg)
+                dao.insert(photo.copy(fileId = file))
+            }
+        } finally {
+            jpeg.fill(0)
+        }
+    }
+
+    suspend fun annotate(patient: Long, mark: PhotoMark) = db.withTransaction {
+        active(patient)
+        require(db.care().file(patient, mark.fileId)?.archived == false)
+        require(mark.xPermille in 0..1000 && mark.yPermille in 0..1000)
+        require(mark.notes.isNotBlank() && mark.notes.safeText(true) && mark.notes.length <= 500) {
+            "Enter a note up to 500 characters."
+        }
+        dao.insert(mark)
+        audit(patient, "Annotated photo #${mark.fileId}", mark.notes)
+    }
 }

@@ -146,6 +146,7 @@ fun PatientRecord(
                     }
                 }
                 if (section == ProfileSection.OVERVIEW) {
+                    PhotoGallery(patient)
                     PlanManager(patient) { chart(id, it) }
                     TreatmentTimeline(patient) { chart(id, it) }
                     PatientFinance(patient)

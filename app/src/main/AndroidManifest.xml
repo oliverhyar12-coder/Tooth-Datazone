@@ -13,6 +13,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Tooth"
         android:usesCleartextTraffic="false">
+        <provider
+            android:name=".core.security.TransferProvider"
+            android:authorities="${applicationId}.transfer"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <receiver android:name=".core.ReminderReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

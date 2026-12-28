@@ -97,8 +97,8 @@ interface ClinicalDao {
 
     @Query("""SELECT p.*, f.archived FROM clinical_photos p JOIN clinical_files f ON p.fileId=f.id
         WHERE f.patientId=:patient AND f.archived=:archived AND (:plan IS NULL OR p.planId=:plan)
-        ORDER BY f.id DESC LIMIT :limit""")
-    fun photos(patient: Long, archived: Boolean, plan: Long?, limit: Int): Flow<List<GalleryItem>>
+        ORDER BY f.id DESC LIMIT :limit OFFSET :offset""")
+    fun photos(patient: Long, archived: Boolean, plan: Long?, limit: Int, offset: Int): Flow<List<GalleryItem>>
 
     @Query("SELECT * FROM photo_marks WHERE fileId=:file ORDER BY id")
     fun marks(file: Long): Flow<List<PhotoMark>>
