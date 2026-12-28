@@ -1,5 +1,11 @@
 # Room migration history
 
+## RC6 compatibility
+
+RC6 keeps Room at version 6. There is no DDL change, reset, or data rewrite on an RC5 update. Keep the package ID and signing identity consistent. The v1 through v5 fixtures exercise the registered upgrade paths to v6.
+
+Encrypted TDZ archive recovery is separate from Room migration. Older clinics may have a different physical column order. The reader matches the complete set of column names against the local schema before binding values in archive order. It validates typed values and rejects oversized or malformed frames. Restore requires an empty clinic and validates foreign keys, clinical history, treatment links, attachment parts, invoice ownership, payment currency and ledger revisions in the same transaction. An error rolls back the imported rows and the restore history entry together. Keep the original clinic and a previous verified backup until a full recovery drill succeeds.
+
 ## Version 1
 
 The clinic and app settings each have a single row. Patients have an auto-generated integer key, original creation and registration dates, last modification time and a reversible archive flag. The displayed patient number is derived from the integer key. Date-only values are local ISO calendar dates. Timestamps are epoch milliseconds.

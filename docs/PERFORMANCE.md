@@ -1,5 +1,32 @@
 # Android performance review
 
+## 1.0.0-rc.6 register and dashboard
+
+Measured on a two-vCPU Linux host with SQLite 3.53.1, with no emulator or build running. `python3 scripts/benchmark-finance.py` uses the exported v6 schema, 10,000 synthetic patients and 29,091 synthetic ledger rows. It alternates execution order and discards five warm-up pairs before taking the median of 31 pairs. Timings include SQL and Python row conversion and reduction. They exclude SQLCipher, Android runtime, disk latency and rendering.
+
+| Query | RC5 median CPU | RC6 median CPU | Rows returned | Equivalent result |
+| --- | ---: | ---: | ---: | --- |
+| USD outstanding | 11.779 ms | 3.871 ms | 6,325 → 1 | 59,140,218 cents |
+| LBP outstanding | 2.036 ms | 0.744 ms | 1,054 → 1 | 9,855,672 pounds |
+| Duplicate review with a shared birth date | 10.133 ms | 1.797 ms | 10,000 → 20 | 20 matches |
+
+The dashboard requests a single exact sum per currency. The balances screen keeps a separate paged query. Duplicate review still considers normalized phone or email matches and legacy whitespace variants. Names with non-ASCII characters can take the broader fallback path. The register skips irrelevant database observers and shares date updates with the session.
+
+`RegisterStressTest` on Robolectric API 35 with framework SQLite traversed four sort orders after reopening 10,000 rows. The initial debug run measured median first-page (50 rows), next-page, exact ID and substring queries of **138 µs, 164 µs, 82 µs and 2,092 µs** respectively. The final debug rerun after the build dependency changes, while the emulator was running other checks, measured **191 µs, 189 µs, 120 µs and 2,051 µs** in the same order. A separate host SQL run of `scripts/benchmark-register.py` measured **31.6 µs, 4.3 µs, 1,683.6 µs and 35.4 µs** for the first page, exact ID, name substring and last page with a known cursor. That script uses an older pre-pagination baseline. Its full gain cannot be attributed to RC6.
+
+### Installed update sample
+
+Used a disposable Android 8.0 x86 software emulator at 390 × 840 mdpi with airplane mode on, no default network and a synthetic clinic. The RC5 and RC6 debug builds used the same package, signing key, device and data. Stopped other build workloads while measuring. For each version, used `adb shell am start -S -W` for a process-cold start, then sampled `dumpsys meminfo` nine seconds after Activity Manager returned. Discarded one warm-up and took the median of three samples.
+
+| Version | Activity Manager TotalTime in ms | Median | Total PSS in KiB | Median |
+| --- | --- | ---: | --- | ---: |
+| RC5 | 2,575 / 2,562 / 2,521 | 2,562 | 41,134 / 41,568 / 41,814 | 41,568 |
+| RC6 | 2,306 / 2,457 / 2,360 | 2,360 | 42,352 / 42,638 / 41,702 | 42,352 |
+
+In this sample median launch time fell by **202 ms** and median memory use rose by **784 KiB**. These three measurements per build cannot isolate a cause. TotalTime covers the initial activity display. It excludes the time to enter a PIN, open the encrypted clinic and load a patient.
+
+These measurements do not establish battery life, physical-device startup time or a frame-rate guarantee. Repeat on mid-range hardware with a release signature, representative encrypted files, sustained gestures and memory pressure.
+
 ## 1.0.0-rc.5 renderer measurements
 
 A JDK 17 host benchmark rendered the same synthetic 32-tooth chart across 81 measured rotations and zoom levels after 170 warm-up frames. At 420 × 320 pixels during a drag, median single-thread renderer CPU time fell from **7.05 ms to 4.04 ms** and the 90th percentile fell from **8.20 ms to 4.60 ms**. The motion mesh uses 19,712 triangles, down from 62,976. The full-detail mesh is restored after the gesture. At 1000 × 760 pixels, the full-detail median stayed near 18 ms. These timings exclude mesh construction, Android bitmap allocation, Compose and screen presentation.

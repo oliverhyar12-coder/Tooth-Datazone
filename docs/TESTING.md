@@ -2,6 +2,29 @@
 
 All fixtures are fictional. Run emulator checks on a fresh disposable test AVD. Never install development APKs over a clinic’s only copy of its records.
 
+## RC6 regression checks
+
+Read the [audit](PRODUCTION_AUDIT.md) for the particular configurations and results. The charts, clinical alerts and modal controls have dedicated narrow portrait, shallow landscape and enlarged-font tests. The host activity is registered in Robolectric. No test activity is needed in an installable build.
+
+- `./gradlew :domain:test :app:testDebugUnitTest :app:testEvaluationUnitTest :app:testReleaseUnitTest` runs the domain suite once and repeats the Android JVM suite against three variants. Repeated cases are not additional unique coverage.
+- `python3 scripts/test-update.py -v` uses Android Build Tools 35, Platform 36 and JDK 17 to generate disposable, empty APKs with temporary signers. It covers a valid upgrade, hash mismatch, replay and downgrade, package mismatch, signer mismatch and an unsigned candidate.
+- `scripts/verify-test-apks.sh` checks both signed test packages. `scripts/verify-release.sh` checks the optimized package. The shared manifest gate checks version, allowed permissions, exports, backup flags, cleartext policy and native alignment.
+- For device recovery, use a disposable emulator only. Run the existing `RecoveryTest` and `EncryptedUpgradeTest` classes after installing the debug and instrumentation APKs. `RecoveryTest` checks an unrelated-key failure without resetting the original encrypted file, model state after reopen and a backup transfer between independent database keys. Process interruption requires the separate script below.
+
+### Offline Android checks
+
+Use the serial of an **expendable emulator with fictional data only**. Install the debug APK and its corresponding instrumentation APK. In Android settings enable airplane mode, disable Wi-Fi and mobile data, and confirm there is no active network. Use one of the following modes at a time.
+
+| Command | Required state and effect |
+| --- | --- |
+| `ANDROID_SERIAL=emulator-5556 scripts/check-offline.sh fresh` | Fresh debug install. Initializes a fictional clinic and checks encrypted storage, credentials, activity security and automatic locking. |
+| `ANDROID_SERIAL=emulator-5556 scripts/check-offline.sh storage` | Runs three recovery cases and the five migration cases in isolated test databases. |
+| `ANDROID_SERIAL=emulator-5556 scripts/check-offline.sh synthetic-upgrade` | The same emulator after preparing the earlier version and installing the candidate as an update. Exercises a rejected PIN, so never run it on a clinic's device. |
+
+For an RC5 regression fixture, run the fresh case on RC5, then the three `InstalledUpgradeTest` write phases (`fictionalV1`, `fictionalV2`, `fictionalV3`) in order with the RC5 test APK. Use the V1, V2 and V3 write commands below. Stop the app between phases. Check the APK identity and install RC6 and its own test APK in place with `adb install -r -t`. Run the synthetic-upgrade case, then storage. The reminder check requires notifications to be allowed. Use a separate empty emulator for the candidate's fresh case.
+
+The script requires positive instrumentation results for each expected method. A skip, assumption failure, crash or missing result fails the command. It emits suite names and counts only. For a forced shutdown and reopen, also run the separate interruption drill below.
+
 ## Milestone 6 installed candidate
 
 Use the disposable Android fixture created by the Milestone 5 `DeviceSecurityTest`. With airplane mode enabled, use an in-place install using the fixture’s existing debug signing key. The optional test assumes that synthetic clinic is already present and checks that the candidate opens it and locks again when backgrounded. Keep all of these commands off production devices.

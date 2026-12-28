@@ -2,9 +2,18 @@
 
 **Native, offline dental clinic management for Android · Developed by Data Zone**
 
-Version 1.0.0-rc.5 supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, tracking SDK, or runtime network dependency.
+Version 1.0.0-rc.6 supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, tracking SDK, or runtime network dependency.
 
 > **Evaluation only. Use fictional records.** Make a passphrase-protected backup in **Settings** and rehearse recovery on a separate empty installation. A lost device, Keystore key or only unlock method can strand records created since the last usable backup. Uninstalling the app or clearing its storage can destroy them. See [Security and privacy](docs/SECURITY.md) before evaluation.
+
+## RC6 validation
+
+Read the [production-readiness audit](docs/PRODUCTION_AUDIT.md) for the test evidence, security findings, performance measurements and remaining acceptance gates. This candidate keeps the same package names, Room schema 6 and TDZ4–TDZ6 recovery formats.
+
+- Confirm patient changes before clearing an appointment reason or billing draft. Reopen a changed profile before archiving it. Check the birth date against existing exams.
+- Follow the original completed procedure through chart corrections when invoicing. A payment duplicate check also runs on edits and restores. Use a distinct receipt reference for a separate, otherwise identical payment.
+- Verify a fresh biometric unlock before removing the fallback PIN. Retain a PIN unless there is a tested alternative recovery path.
+- Use the [update guide](docs/RELEASE.md) before installing over an existing copy. An independently signed GitHub Actions APK can be rejected as an update. Keep the existing app and its data intact.
 
 ## 3D dental chart
 
@@ -82,15 +91,17 @@ Keep the same package and signing certificate. The system installer must offer a
 Use JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Set `ANDROID_HOME` or provide an untracked `sdk.dir` in `local.properties`. Open the repository root in an Android Studio version compatible with AGP 8.11.1 or use the checked-in Gradle 8.13 wrapper. A first build needs connectivity to download build tools and dependencies.
 
 ```sh
-./gradlew :app:assembleDebug
-./gradlew :domain:test :app:testDebugUnitTest :app:lint
-./gradlew :app:assembleDebugAndroidTest :app:assembleRelease :app:lintRelease :app:releaseInventory
+./gradlew :app:assembleDebug :app:assembleEvaluation :app:assembleDebugAndroidTest
+./gradlew :domain:test :app:testDebugUnitTest :app:testEvaluationUnitTest :app:testReleaseUnitTest
+./gradlew :app:assembleRelease :app:lintDebug :app:lintEvaluation :app:lintRelease :app:releaseInventory buildToolInventory
 scripts/verify-release.sh
+scripts/verify-test-apks.sh
+python3 scripts/test-update.py
 ```
 
 The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Run `./gradlew :app:installDebug` with a connected test device. Debug builds use `com.datazone.tooth.debug`. Release builds use `com.datazone.tooth` and are unsigned until the separate offline signing step. No signing material belongs in the repository. Independently generated debug keys can prevent installing one debug build over another. Do not uninstall a clinic to work around this.
 
-[Android CI](.github/workflows/android.yml) runs on pushes, pull requests and manual dispatch. A successful run publishes **tooth-data-zone-debug** for 14 days under **Actions → Android CI → run → Artifacts**. Extract the ZIP to obtain the APK. The automated job compiles device tests and runs local JVM tests. The verification-records artifact includes the resolved Maven inventory and test and lint reports. Device execution is separate.
+[Android CI](.github/workflows/android.yml) runs on pushes, pull requests and manual dispatch. A successful run publishes **tooth-data-zone-debug** and **tooth-data-zone-evaluation** for 14 days under **Actions → Android CI → run → Artifacts**. Use Evaluation for a separate app. Extract the ZIP, verify the APK digest against the run summary and follow the [installation guide](docs/RELEASE.md). The automated job compiles device tests and runs local JVM tests. The verification-records artifact includes separate runtime and build-tool Maven inventories and test and lint reports. Device execution is separate.
 
 ## Project map
 
@@ -99,7 +110,7 @@ The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. Run `./gradlew :ap
 | `domain/` | Kotlin models, FDI anatomy, chart drafts, validation, repository contracts, security policies, exact money arithmetic, calendar rules and JVM tests |
 | `app/src/main/java/com/datazone/tooth/core/` | Hilt bindings, Keystore, credential vault, local reminder receiver and date utilities |
 | `…/data/database/` | SQLCipher factory, Room entities, DAOs, database version and migration registry |
-| `…/data/repository/` | SQLCipher-backed repositories, clinic backup, session lifetime and DataStore sort preference |
+| `…/data/repository/` | SQLCipher-backed repositories, authenticated backup and transactional recovery checks, session lifetime and DataStore sort preference |
 | `…/presentation/` | Session, patient, chart and finance view models, Canvas, PDF and print adapters, Navigation Compose and glass Material 3 components |
 | `app/schemas/` | Exported Room schema history |
 | `app/src/test/`, `app/src/sharedTest/`, `app/src/androidTest/` | Robolectric, Compose, shared migration fixtures and on-device security tests |

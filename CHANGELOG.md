@@ -1,5 +1,18 @@
 # Tooth Data Zone change log
 
+## 1.0.0-rc.6 · Clinical reliability and privacy review
+
+- Reject stale archive confirmations, birth dates after existing examinations, invalid cross-dentition taps and treatment completions in exams before the plan. Keep historical chart revisions.
+- Check for duplicate linked payments on edit and restore. Carry the billing identity of a procedure through corrections. Use generated appointment IDs in patient history.
+- Confirm before clearing a draft when changing patients. Prevent a previous patient’s billing details and appointment reason from following the next selection.
+- Require fresh biometric proof before removing the PIN. Distinguish a successful PIN change from a failure to retire the unused biometric key. Protect separate dialog windows and report input to the session timer.
+- Strengthen backup verification and restore checks for typed fields, arch completeness, surface anatomy, treatment history, invoice ownership, payment links, attachments and audit revisions. Keep the existing Room schema and encrypted backup formats.
+- Bound receipt decoding and clinical previews. Import receipt images up to 16 MiB and clinical attachments up to 8 MiB. Stream attachment parts when reading records.
+- Compute dashboard balances in SQLite, page through debtor lists, share date updates and reduce unnecessary register invalidation. Preserve exact money formatting for large month-to-month changes.
+- Improve large-text dialogs, screen-reader state, narrow chart controls and short tablet windows. See the [audit report](docs/PRODUCTION_AUDIT.md) for verification and residual risks.
+- Keep Compose test activities out of APKs. Check native library protections and package permissions in all variants. Verify upgrades with disposable signing fixtures.
+- Constrain affected Gradle plugin dependencies separately from the app and disable shared build caches. See the audit for the outstanding Kotlin build-tool advisory.
+
 ## 1.0.0-rc.5 · Faster startup and 3D navigation
 
 - Show the setup or unlock screen as soon as local credential status is ready.

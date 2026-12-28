@@ -11,6 +11,10 @@
 
 **Finance → Income** also accepts standalone income, such as an unlinked consultation. Turn on **Apply to a patient invoice** for a patient payment. Enter each receipt once. **Balances** lists receivables per patient in the chosen currency. A manual invoice is a charge for one service. The clinical chart remains the source for the completed treatment count, including unbilled completed procedures. Clinical corrections and financial adjustments require separate review.
 
+### Corrections and duplicate payments
+
+Review the selected patient and invoice before saving. Changing patients with a filled draft requires confirmation. A corrected completed procedure retains its original billing identity. Check its existing invoice before creating a charge. The ledger checks for matching active payments during creation, editing and restoration. For two genuinely distinct receipts that otherwise match, record their separate receipt references. The dashboard sums unpaid charges by currency. Paging through the outstanding list does not change the total.
+
 ## Expenses and recurring charges
 
 Choose **Finance → Expense**. Select a category and method, enter the amount and date, and optionally add a supplier and description. **New expense category** adds a reusable category. Open a saved expense to attach a local image. Unlock the clinic after the system picker if prompted, then confirm the transfer. Images are sampled, re-encoded to JPEG and stored in SQLCipher. Opening audit history allows access to earlier attachments. Keep originals separately where retention rules require them.

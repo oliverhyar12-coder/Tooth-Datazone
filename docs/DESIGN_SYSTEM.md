@@ -15,6 +15,12 @@ The light mode pairs ivory with white panels and dark gold controls. Dark mode u
 - Existing patient avatars use initials from local patient names. Icons are the bundled vector resources. Dashboard figures and finance charts read live local data.
 - Metric meaning comes from labels and icons. Chart values have spoken descriptions and separate previous and next interval buttons. Physical-device TalkBack and large-font acceptance are separate from the host layout tests.
 
+## Small windows and accessibility
+
+The dental board wraps controls when they cannot share a row. The 2D and 3D views share a zoom toolbar with separate camera state and reset labels. Chart height accommodates narrow windows and larger text. A wide window with less than 380 dp of usable chart height uses the scrollable layout. A 3D pick is valid only for its matching render size and current view.
+
+Shared modal content scrolls on short screens. Use descriptive state and action labels on expandable controls and selected items. Test effective touch bounds in Compose, including the padding Material supplies around icons. Verify focus order, spoken labels and text scaling with TalkBack on a device before a pilot.
+
 ## Adaptive behavior
 
 | Area | Behavior |

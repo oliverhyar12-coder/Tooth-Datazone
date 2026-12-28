@@ -1,11 +1,11 @@
 # Installation, signing and recovery
 
-Tooth Data Zone 1.0.0-rc.5 is a release candidate for acceptance testing. Use fictional data. Clinical deployment requires an approved signing identity, a release security review, tested backup recovery, clinical validation and a device management policy.
+Tooth Data Zone 1.0.0-rc.6 (version code 13) is a release candidate for acceptance testing. Use fictional data. Clinical deployment requires an approved signing identity, a release security review, tested backup recovery, clinical validation and a device management policy. See the [RC6 audit](PRODUCTION_AUDIT.md).
 
 ## Get an evaluation build
 
 1. On a disposable Android 8.0 or newer device, open the private repository while signed in. Choose **Actions → Android CI**, then a successful run on the intended commit.
-2. Under **Artifacts** download **tooth-data-zone-debug**. Extract the ZIP in Files. Open the APK using Android’s package installer. If required, allow installation from that trusted source temporarily, then disable the permission. The artifact expires after 14 days. Use **tooth-data-zone-evaluation** for a separate first install. Sign successive updates with the same key.
+2. Under **Artifacts** choose **tooth-data-zone-evaluation** for a separate first install or **tooth-data-zone-debug** for the debug package. Extract the ZIP in Files. Compare the extracted APK’s SHA-256 with the trusted Actions run summary. The accompanying `SHA256SUMS.txt` can detect accidental damage with `sha256sum -c SHA256SUMS.txt` on a workstation. A file and digest from the same archive cannot prove who distributed it. Open the APK using Android’s package installer. If required, allow installation from that trusted source temporarily, then disable the permission. The artifact expires after 14 days. Sign successive updates with the same key.
 3. A workspace APK may have a different developer key from the Actions APK. Compare the signing certificate with the one used for the currently installed package. An Android preview size error means the viewer could not display the file. Download the ZIP and extract the APK locally.
 4. On first launch configure the fictional clinic and an unlock method. Keep a PIN fallback and test recovery before relying on biometric access. The app requires no network connection or account.
 
@@ -41,13 +41,16 @@ If any examination contains a tilt or rotation observation, including a correcte
 Use the pinned Gradle wrapper and JDK 17. Configure Android Platform 36 and Build Tools 35.0.0 under `ANDROID_HOME`. Keep all secrets out of Gradle and public logs.
 
 ```sh
-./gradlew :domain:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
-./gradlew :app:assembleRelease :app:lint :app:lintRelease :app:releaseInventory
+./gradlew :domain:test :app:testDebugUnitTest :app:testEvaluationUnitTest :app:testReleaseUnitTest
+./gradlew :app:assembleDebug :app:assembleEvaluation :app:assembleDebugAndroidTest
+./gradlew :app:assembleRelease :app:lintDebug :app:lintEvaluation :app:lintRelease :app:releaseInventory buildToolInventory
 scripts/verify-release.sh
+scripts/verify-test-apks.sh
+python3 scripts/test-update.py
 git status --porcelain app/schemas
 ```
 
-Investigate schema differences before signing. Review both lint reports, test results, the merged manifest, dependency inventory and the R8 mapping. Keep the mapping privately with the release provenance. The manifest check rejects unexpected permissions, debug flags, component exports, package or version changes, system backup, cleartext traffic and incorrect APK or 64-bit ELF alignment. Device testing and clinical review remain separate release gates.
+Investigate schema differences before signing. Review all three lint reports, test results, the merged manifest, dependency inventory and the R8 mapping. Keep the mapping privately with the release provenance. The manifest check rejects unexpected permissions, debug flags, component exports, package or version changes, system backup, cleartext traffic and incorrect APK or 64-bit ELF alignment. Device testing and clinical review remain separate release gates.
 
 `version.properties` is the version source. Before each distribution increase the positive integer `versionCode` monotonically and set a three-part `versionName` with an optional `-rc.N` suffix. Room schema and portable file format versions change independently. Build from a reviewed, clean commit.
 
@@ -64,8 +67,18 @@ Provision an approved keystore outside the checkout and secure its recovery unde
 
 Run `scripts/sign-release.sh` after verification. The script checks the certificate before signing, refuses the Android debug identity, enables v2 and v3 signing, validates the resulting APK and prints its SHA-256. It will not overwrite a prior signed output. Clear the variables in the parent process immediately. Archive `app/build/outputs/apk/release/tooth-data-zone-<version>.apk` securely. Verify the published artifact and signer again with `apksigner verify --verbose --print-certs` on the receiving side.
 
-GitHub Actions builds the optimized **unsigned** release, tests JVM code and uploads reports and a debug APK. It holds no production signing material. A test certificate only validates the workflow. Never distribute a test-signed release.
+GitHub Actions builds the optimized **unsigned** release, tests JVM code and uploads reports, both test APKs and checksums. It holds no production signing material. A test certificate only validates the workflow. Never distribute a test-signed release.
 
 ## Dependency review
 
-Run `:app:releaseInventory` and download the [OSV Maven ecosystem dump](https://osv-vulnerabilities.storage.googleapis.com/Maven/all.zip) on the build host. Run `python3 scripts/audit-maven.py /path/to/Maven-all.zip`. Review every printed affected range against the installed version, including entries without enumerated versions. Record the input digest, review date and decisions. The script flags explicit version matches and does not infer version ranges. Separately review bundled native libraries, tools, repositories, Gradle plugins, Actions and platform updates. No app data is involved in this process.
+Use an isolated build machine with trusted local storage. Never import build outputs or caches from unknown sources. Gradle build caching defaults to off and the CI setup step disables shared caches. Keep the Kotlin plugin finding in the [audit](PRODUCTION_AUDIT.md) open until the fixed toolchain has been qualified.
+
+Download the [OSV Maven ecosystem dump](https://osv-vulnerabilities.storage.googleapis.com/Maven/all.zip) on the build host. Generate and check the runtime and build-plugin inventories separately.
+
+```sh
+./gradlew :app:releaseInventory buildToolInventory
+python3 scripts/audit-maven.py /path/to/Maven-all.zip
+python3 scripts/audit-maven.py /path/to/Maven-all.zip build/reports/build-tools-maven.txt
+```
+
+An explicit version match returns a nonzero exit status. Review each affected range, including advisories without enumerated versions. Record the input digest, review date and decisions. The checker does not infer ranges. Review native libraries, the SDK, Gradle distribution, repositories, Actions and platform updates separately. No clinic data is used.
