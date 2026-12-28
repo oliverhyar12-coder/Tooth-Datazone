@@ -39,7 +39,9 @@ internal fun ToothTreatments(exam: Exam, fdi: Int, editable: Boolean, dirty: Boo
                         Stage.entries.filter(item.step.stage::accepts).forEach { stage ->
                             TextButton({ move = item to stage }) {
                                 Text(when (stage) {
-                                    Stage.ONGOING -> "Start"
+                                    Stage.SCHEDULED -> "Schedule"
+                                    Stage.HOLD -> "Put on hold"
+                                    Stage.ONGOING -> if (item.step.stage == Stage.HOLD) "Resume" else "Start"
                                     Stage.COMPLETED -> "Complete"
                                     else -> "Cancel plan"
                                 })

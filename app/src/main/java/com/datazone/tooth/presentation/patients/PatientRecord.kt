@@ -97,22 +97,7 @@ fun PatientRecord(
                             }
                     }
                     if (info.alerts.isNotBlank()) AlertBanner(info.alerts)
-                    if (section != ProfileSection.MEDICAL) {
-                        val known = info.allergies.isNotBlank()
-                        Surface(
-                            color = if (known) colors.errorContainer else colors.surfaceVariant,
-                            contentColor = if (known) colors.onErrorContainer else colors.onSurfaceVariant,
-                            shape = MaterialTheme.shapes.medium,
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Glyph(if (known) R.drawable.ic_triangle_alert else R.drawable.ic_cross, 18.dp)
-                                Text("Allergies · " + info.allergies.ifBlank { "Unknown" }, style = type.bodyMedium)
-                            }
-                        }
-                    }
+                    ReviewBanner(patient, section == ProfileSection.MEDICAL)
                 }
                 if (section == ProfileSection.OVERVIEW) DentalSummary(patient, vm) { chart(id, it) }
                 Panel(padding = 0.dp) {
@@ -148,7 +133,7 @@ fun PatientRecord(
                             }
                             when (current) {
                                 ProfileSection.OVERVIEW -> OverviewDetails(patient)
-                                ProfileSection.MEDICAL -> MedicalDetails(info)
+                                ProfileSection.MEDICAL -> MedicalDetails(patient)
                                 ProfileSection.NOTES -> Text(
                                     info.notes.ifBlank { "No clinical notes recorded." },
                                     style = type.bodyLarge, color = if (info.notes.isBlank()) colors.onSurfaceVariant else colors.onSurface,
@@ -161,6 +146,7 @@ fun PatientRecord(
                     }
                 }
                 if (section == ProfileSection.OVERVIEW) {
+                    PlanManager(patient) { chart(id, it) }
                     TreatmentTimeline(patient) { chart(id, it) }
                     PatientFinance(patient)
                 }
@@ -201,8 +187,9 @@ private fun OverviewDetails(patient: Patient) {
 }
 
 @Composable
-private fun MedicalDetails(info: PatientInfo) {
-    LabeledValue("Allergies", info.allergies.ifBlank { "Unknown" }, R.drawable.ic_triangle_alert)
+private fun MedicalDetails(patient: Patient) {
+    val info = patient.info
+
     LabeledValue("Chronic diseases", info.chronicDiseases.ifBlank { "Unknown" }, R.drawable.ic_heart_pulse)
     LabeledValue("Current medications", info.medications.ifBlank { "Unknown" }, R.drawable.ic_pill)
     LabeledValue("Previous surgeries", info.surgeries.ifBlank { "Unknown" }, R.drawable.ic_cross)

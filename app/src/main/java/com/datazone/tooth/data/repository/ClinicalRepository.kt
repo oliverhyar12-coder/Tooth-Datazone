@@ -1,0 +1,79 @@
+package com.datazone.tooth.data.repository
+
+import androidx.room.withTransaction
+import com.datazone.tooth.data.database.*
+import com.datazone.tooth.domain.*
+import com.datazone.tooth.domain.finance.*
+import com.datazone.tooth.domain.chart.*
+import java.time.LocalDate
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.Dispatchers
+
+data class Course(val id: Long, val current: CareItem)
+
+class ClinicalRepository(private val db: ToothDatabase) {
+    private val dao = db.clinical()
+    fun review(patient: Long) = dao.review(patient)
+    fun history(patient: Long, limit: Int) = dao.history(patient, limit)
+    fun detail(plan: Long) = dao.detail(plan)
+    fun sessions(plan: Long, limit: Int) = dao.sessions(plan, limit)
+
+    fun courses(patient: Long) = db.care().steps(patient).map { steps ->
+        val roots = mutableMapOf<Long, Long>()
+        val latest = mutableMapOf<Long, Course>()
+        for (row in steps) {
+            val id = row.step.id
+            val root = row.step.previousId?.let(roots::getValue) ?: id
+            roots[id] = root
+            latest[root] = Course(root, row)
+        }
+        latest.values.sortedByDescending { it.current.step.id }
+    }.flowOn(Dispatchers.Default)
+
+    private suspend fun active(patient: Long) = requireNotNull(db.patients().snapshot(patient)?.takeUnless { it.archived }) {
+        "Reopen an active patient."
+    }
+
+    private suspend fun validate(patient: Long, course: Course) {
+        active(patient)
+        require(courses(patient).first().contains(course)) { "Treatment changed. Reopen the plan." }
+    }
+
+    private suspend fun audit(patient: Long, action: String, detail: String) =
+        db.care().audit(RecordEvent(patientId = patient, action = action, detail = detail))
+
+    suspend fun reviewMedical(row: MedicalReview, previous: Long?) = db.withTransaction {
+        val patient = active(row.patientId)
+        require(patient.modifiedAt == row.patientVersion && review(patient.id).first()?.id == previous) {
+            "Medical information changed. Review the current record."
+        }
+        require(!row.noAllergies || patient.allergies.isBlank()) { "Review the recorded allergies." }
+        require(LocalDate.parse(row.reviewDue) >= LocalDate.now()) { "Select today or a later review date." }
+        require(row.severity != Severity.CRITICAL || row.acknowledged) { "Acknowledge the critical alert." }
+        dao.insert(row)
+        audit(patient.id, "Medical review", listOf(row.severity.name, "Next review ${row.reviewDue}",
+            if (row.noAllergies) "No known allergies" else patient.allergies.ifBlank { "Allergies unknown" },
+            if (row.acknowledged) "Acknowledged" else "").filter(String::isNotEmpty).joinToString(" · "))
+    }
+
+    suspend fun describe(patient: Long, plan: Course, row: PlanDetail, previous: Long?) = db.withTransaction {
+        validate(patient, plan)
+        require(row.planId == plan.id && detail(plan.id).first()?.id == previous) { "Reopen the current details." }
+        require(row.description.safeText(true) && row.description.length <= 2000) { "Use up to 2,000 characters." }
+        require(listOfNotNull(row.estimate, row.actual).all { it in 0..MAX_AMOUNT })
+        val start = row.starts?.let(LocalDate::parse) ?: LocalDate.parse(plan.current.examDate)
+        require(start >= LocalDate.parse(plan.current.examDate) &&
+            (row.expected == null || LocalDate.parse(row.expected) >= start)) { "Check treatment dates against the planning exam." }
+        dao.insert(row)
+        audit(patient, "Plan #${plan.id} updated", "${row.priority} · ${row.description}")
+    }
+
+    suspend fun session(patient: Long, plan: Course, date: String, notes: String) = db.withTransaction {
+        validate(patient, plan)
+        require(plan.current.step.stage !in listOf(Stage.CANCELLED, Stage.COMPLETED))
+        require(LocalDate.parse(date) in LocalDate.parse(plan.current.examDate)..LocalDate.now()) { "Check session date." }
+        require(notes.isNotBlank() && notes.safeText(true) && notes.length <= 2000) { "Enter session notes up to 2,000 characters." }
+        dao.insert(PlanSession(planId = plan.id, date = date, notes = notes.trim()))
+        audit(patient, "Session · plan #${plan.id}", date)
+    }
+}

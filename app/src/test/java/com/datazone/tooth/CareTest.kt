@@ -27,6 +27,26 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class CareTest {
+
+    @Test fun stablePlanAndMedicalReviewIsolation() = runBlocking {
+        val root = care.plan(1, exam, 55, Condition.FILLING, emptySet(), "")
+        val next = care.advance(1, root, Stage.SCHEDULED, "")
+        val hold = care.advance(1, next, Stage.HOLD, "")
+        val id = care.advance(1, hold, Stage.ONGOING, "Resume")
+        val clinic = ledger.clinical
+        val course = clinic.courses(1).first().single()
+        assertEquals(root, course.id)
+        assertEquals(id, course.current.step.id)
+        assertTrue(runCatching { clinic.session(2, course, day.toString(), "Wrong") }.isFailure)
+        clinic.session(1, course, day.toString(), "Session")
+        assertEquals("Session", clinic.sessions(root, 5).first().single().notes)
+        val review = com.datazone.tooth.data.database.MedicalReview(patientId = 1,
+            patientVersion = patients.find(1).first()!!.modifiedAt, noAllergies = false,
+            severity = com.datazone.tooth.data.database.Severity.CRITICAL, reviewDue = day.toString(), acknowledged = false)
+        assertTrue(runCatching { clinic.reviewMedical(review, null) }.isFailure)
+        clinic.reviewMedical(review.copy(acknowledged = true), null)
+        assertTrue(runCatching { clinic.reviewMedical(review.copy(acknowledged = true), null) }.isFailure)
+    }
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private fun database() = Room.inMemoryDatabaseBuilder(context, ToothDatabase::class.java).build()
     private val db = database()

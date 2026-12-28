@@ -6,11 +6,13 @@ import java.time.LocalDateTime
 import java.time.temporal.TemporalAdjusters
 
 enum class Stage(val label: String) {
-    PLANNED("Planned"), ONGOING("Ongoing"), COMPLETED("Completed"), CANCELLED("Cancelled");
+    PLANNED("Planned"), SCHEDULED("Scheduled"), HOLD("On hold"), ONGOING("Ongoing"), COMPLETED("Completed"), CANCELLED("Cancelled");
 
     fun accepts(next: Stage) = when (this) {
         PLANNED -> next != PLANNED
-        ONGOING -> next == COMPLETED || next == CANCELLED
+        SCHEDULED -> next in setOf(ONGOING, HOLD, COMPLETED, CANCELLED)
+        HOLD -> next in setOf(SCHEDULED, ONGOING, CANCELLED)
+        ONGOING -> next in setOf(HOLD, COMPLETED, CANCELLED)
         else -> false
     }
 }

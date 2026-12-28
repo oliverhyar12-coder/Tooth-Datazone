@@ -37,7 +37,7 @@ internal fun registerPage(query: PatientQuery, today: LocalDate): SimpleSQLiteQu
     if (filters.thisMonth) constraint("registered BETWEEN ? AND ?", today.withDayOfMonth(1).toString(), today.toString())
     if (filters.openPlans) constraint("""EXISTS (SELECT 1 FROM dental_exams x
         CROSS JOIN exam_teeth t ON x.id=t.examId CROSS JOIN treatment_steps s ON s.toothId=t.id
-        WHERE x.patientId=patients.id AND s.stage IN ('PLANNED','ONGOING')
+        WHERE x.patientId=patients.id AND s.stage IN ('PLANNED','SCHEDULED','HOLD','ONGOING')
         AND NOT EXISTS (SELECT 1 FROM treatment_steps n WHERE n.previousId=s.id))""")
 
     val key = when (order) {

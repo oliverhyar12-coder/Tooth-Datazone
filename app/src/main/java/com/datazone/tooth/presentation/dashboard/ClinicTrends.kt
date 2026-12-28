@@ -57,6 +57,8 @@ internal fun ClinicTrends(today: LocalDate) {
                     AmountLine("Plans completed", "${data.completed} of ${data.tracked}")
                     LinearProgressIndicator({ fraction.coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(8.dp))
                     AmountLine("Planned", (data.progress[Stage.PLANNED] ?: 0L).toString())
+                    AmountLine("Scheduled", (data.progress[Stage.SCHEDULED] ?: 0L).toString())
+                    AmountLine("On hold", (data.progress[Stage.HOLD] ?: 0L).toString())
                     AmountLine("Ongoing", (data.progress[Stage.ONGOING] ?: 0L).toString())
                 }
                 Text("All time · Cancelled plans excluded", color = colors.onSurfaceVariant, style = type.bodySmall)

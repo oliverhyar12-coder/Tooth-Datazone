@@ -34,6 +34,7 @@ class FinanceRepository(private val db: ToothDatabase) {
     val categories = dao.categories().map { expenses + it }
     val backup = ClinicBackup(db)
     val care = CareRepository(db)
+    val clinical = ClinicalRepository(db)
     suspend fun currency(value: Tender) = dao.preference(FinancePreferences(currency = value))
     fun invoices(patient: Long, currency: Tender) = dao.invoices(patient, currency)
     fun account(patient: Long, currency: Tender) = invoices(patient, currency).map { rows ->

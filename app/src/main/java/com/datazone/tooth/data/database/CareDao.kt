@@ -74,8 +74,13 @@ private const val STEPS = """SELECT s.*, t.fdi, x.id AS examId, x.examDate FROM 
 
 @Dao
 interface CareDao {
+    @Query("""SELECT s.*, t.fdi, x.id AS examId, x.examDate FROM dental_exams x
+        JOIN exam_teeth t ON t.examId=x.id JOIN treatment_steps s ON s.toothId=t.id
+        WHERE x.patientId=:patient ORDER BY s.id""")
+    fun steps(patient: Long): Flow<List<CareItem>>
+
     @Insert suspend fun step(item: TreatmentStep): Long
-    @Query(STEPS + "AND (:fdi IS NULL OR t.fdi=:fdi) AND s.stage IN ('PLANNED','ONGOING') ORDER BY s.id DESC")
+    @Query(STEPS + "AND (:fdi IS NULL OR t.fdi=:fdi) AND s.stage IN ('PLANNED','SCHEDULED','HOLD','ONGOING') ORDER BY s.id DESC")
     fun pending(patient: Long, fdi: Int?): Flow<List<CareItem>>
     @Query(STEPS + "AND s.id=:id")
     suspend fun current(patient: Long, id: Long): CareItem?
