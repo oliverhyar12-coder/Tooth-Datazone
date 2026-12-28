@@ -40,7 +40,7 @@ suite() {
 case ${1:-} in
     storage)
         suite 3 RecoveryTest
-        suite 5 EncryptedUpgradeTest
+        suite 6 EncryptedUpgradeTest
         ;;
     fresh)
         suite 1 'DeviceSecurityTest#encryptedOfflineRoundTripAndActivityLock'

@@ -37,6 +37,11 @@ class PatientDataTest {
         verifyUpgrade(context, schema, FrameworkSQLiteOpenHelperFactory())
     }
 
+    @Test fun upgradeV6RetainsAttachmentsAlertsAndPlans() = runBlocking {
+        val schema = checkNotNull(javaClass.getResourceAsStream("/$SCHEMA_V6")).bufferedReader().use { it.readText() }
+        verifyUpgrade(context, schema, FrameworkSQLiteOpenHelperFactory())
+    }
+
     @Test fun upgradeV5RetainsAttachmentsAlertsAndPlans() = runBlocking {
         val schema = checkNotNull(javaClass.getResourceAsStream("/$SCHEMA_V5")).bufferedReader().use { it.readText() }
         verifyUpgrade(context, schema, FrameworkSQLiteOpenHelperFactory())
