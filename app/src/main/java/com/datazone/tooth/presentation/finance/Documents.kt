@@ -151,6 +151,7 @@ fun DocumentConfirmation(clinic: Clinic) {
         GlassDialog("File unavailable", { documents.failed = false }) { Text("Choose a local document provider.") }
     }
     val (job, uri) = documents.pending ?: return
+    var preview by remember(job, uri) { mutableStateOf<com.datazone.tooth.data.repository.BackupProof?>(null) }
     var phase by remember { mutableStateOf(Phase.BEFORE) }
     var captured by remember { mutableStateOf(LocalDate.now().toString()) }
     var tooth by remember { mutableStateOf("") }
@@ -165,7 +166,7 @@ fun DocumentConfirmation(clinic: Clinic) {
     GlassDialog(job.task.title, {
         if (job.task == Operation.CAMERA) TransferProvider.discard(uri)
         documents.pending = null
-    }, if (job.task == Operation.RESTORE) "Restore" else "Confirm",
+    }, if (job.task != Operation.RESTORE) "Confirm" else if (preview == null) "Preview" else "Restore",
         busy, error, confirm = {
             if (job.task == Operation.BACKUP && (!strongPassphrase(pass) || pass != confirm)) {
                 error = "Use a matching passphrase with 16–256 characters, at least 8 different characters and no outer spaces."
@@ -180,6 +181,13 @@ fun DocumentConfirmation(clinic: Clinic) {
                 scope.launch {
                     try {
                         val repo = vm.repo
+                        if (job.task == Operation.RESTORE && preview == null) {
+                            val phrase = pass
+                            preview = withContext(Dispatchers.IO) {
+                                context.contentResolver.openInputStream(uri)!!.use { repo.backup.verify(phrase, it) }
+                            }
+                            return@launch
+                        }
                         val result = if (job.task == Operation.RX_SHARE) {
                             val zip = withContext(Dispatchers.IO) {
                                 ByteArrayOutputStream().also { stream ->
@@ -231,7 +239,7 @@ fun DocumentConfirmation(clinic: Clinic) {
                                     "Clinical file attached"
                                 }
                                 Operation.RESTORE -> {
-                                    files.openInputStream(uri)!!.use { repo.backup.restore(pass, it) }
+                                    files.openInputStream(uri)!!.use { repo.backup.restore(pass, it, checkNotNull(preview).digest) }
                                     "Clinic restored"
                                 }
                                 Operation.VERIFY -> {
@@ -331,7 +339,15 @@ fun DocumentConfirmation(clinic: Clinic) {
             GlassTextField("Repeat passphrase", confirm, { confirm = it }, keyboard = KeyboardType.Password)
         }
         if (backup) {
-            GlassTextField("Backup passphrase", pass, { pass = it }, keyboard = KeyboardType.Password)
+            val verified = preview
+            if (verified == null) {
+                GlassTextField("Backup passphrase", pass, { if (!busy) pass = it }, keyboard = KeyboardType.Password)
+            } else {
+                Text("Verified TDZ${verified.format} · ${verified.patients} patients · ${verified.entries} ledger entries")
+                Text("${verified.photos} photos · ${verified.prescriptions} prescriptions")
+                verified.created?.let { Text("Created ${it.displayTimestamp()}") }
+                Text("Restore this verified file? Linked records will be checked before commit.")
+            }
             if (job.task == Operation.BACKUP) GlassTextField("Repeat passphrase", confirm, { confirm = it }, keyboard = KeyboardType.Password)
         }
         if (busy) LoadingSkeleton()

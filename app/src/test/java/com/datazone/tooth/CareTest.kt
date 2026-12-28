@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.datazone.tooth.data.database.Entry
+import com.datazone.tooth.data.database.*
 import com.datazone.tooth.data.database.ToothDatabase
 import com.datazone.tooth.data.database.Visit
 import com.datazone.tooth.data.repository.*
@@ -27,6 +28,51 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class CareTest {
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun extendedRestorePinsPreviewAndPreservesClinicalRecords() = runBlocking {
+        val plan = care.plan(1, exam, 55, Condition.FILLING, emptySet(), "")
+        care.advance(1, plan, Stage.SCHEDULED, "Example")
+        val member = patients.find(1).first()!!
+        val clinic = ledger.clinical
+        clinic.reviewMedical(MedicalReview(patientId = 1, patientVersion = member.modifiedAt,
+            noAllergies = false, severity = Severity.CRITICAL, reviewDue = day.toString(), acknowledged = true), null)
+        val course = clinic.courses(1).first().single()
+        clinic.describe(1, course, PlanDetail(planId = plan, priority = Priority.SOON, description = "Example",
+            currency = Tender.LBP, estimate = 1234, actual = null, starts = null, expected = null), null)
+        clinic.session(1, course, day.toString(), "Reviewed")
+        val bmp = android.graphics.Bitmap.createBitmap(24, 24, android.graphics.Bitmap.Config.ARGB_8888)
+        val bytes = ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        clinic.photo(1, ClinicalPhoto(0, Phase.AFTER, day.toString(), plan, 55, "Example"), bytes)
+        val file = clinic.photos(1, false, plan, 1).first().single().photo.fileId
+        clinic.annotate(1, PhotoMark(fileId = file, xPermille = 41, yPermille = 72, notes = "Sample"))
+        val rx = clinic.issue(member, "Example", "Test", listOf(Medicine(0, 0, "Example", "Sample", "Test", "Synthetic")))
+        val invoice = ledger.itemize(1, Tender.USD, services.first(), day.toString(),
+            listOf(InvoiceLine(0, 0, "Sample", 2, 200, 0, 20)), Method.CASH, 0)
+        val pay = ledger.convertedPayment(Entry(kind = EntryKind.INCOME, patientId = 1, currency = Tender.USD,
+            amount = 0, invoiceId = invoice, category = services.first(), date = day.toString()), 89500, "89500")
+        val pass = UUID.randomUUID().toString()
+        val archive = ByteArrayOutputStream().also { ledger.backup.export(pass, it) }.toByteArray()
+        val proof = ledger.backup.verify(pass, archive.inputStream())
+        assertEquals(8, proof.format)
+        assertEquals(1L, proof.photos)
+        assertEquals(1L, proof.prescriptions)
+        database().useDatabase { target ->
+            val other = FinanceRepository(target)
+            assertTrue(runCatching { other.backup.restore(pass, archive.inputStream(), "wrong") }.isFailure)
+            assertEquals(0L, LocalPatientRepository(target).count().first())
+            other.backup.restore(pass, archive.inputStream(), proof.digest)
+            assertEquals(320L, other.row(invoice)!!.remaining)
+            assertEquals("89500", other.exchange(pay).first()!!.lbpPerUsd)
+            assertEquals(1, other.invoice(invoice, 1).second.size)
+            assertTrue(other.clinical.review(1).first()!!.acknowledged)
+            assertEquals("Reviewed", other.clinical.sessions(plan, 1).first().single().notes)
+            assertEquals(1234L, other.clinical.detail(plan).first()!!.estimate!!)
+            assertEquals("Sample", other.clinical.marks(file).first().single().notes)
+            assertArrayEquals(care.read(1, file), other.care.read(1, file))
+            assertEquals(clinic.prescription(1, rx), other.clinical.prescription(1, rx))
+        }
+    }
 
     @Test fun convertedPaymentUsesOneLedgerAtItsOriginalRate() = runBlocking {
         val invoice = ledger.save(Entry(kind = EntryKind.CHARGE, patientId = 1, currency = Tender.USD, amount = 500,

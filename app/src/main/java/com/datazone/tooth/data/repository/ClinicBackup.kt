@@ -25,7 +25,11 @@ private val originalTables = listOf(
     "finance_preferences", "entries", "entry_history", "appointments",
 )
 
-private val tables = originalTables + listOf("treatment_steps", "record_events", "clinical_files", "clinical_file_parts")
+private val priorTables = originalTables + listOf("treatment_steps", "record_events", "clinical_files", "clinical_file_parts")
+private val extensions = listOf("medical_reviews", "plan_details", "plan_sessions", "clinical_photos",
+    "photo_marks", "prescriptions", "medicines", "invoice_lines", "payment_exchange")
+private val tables = priorTables + extensions
+private const val TDZ8 = 0x54445A38
 private const val LEGACY = 0x54445A34
 private const val TDZ5 = 0x54445A35
 private const val TDZ6 = 0x54445A36
@@ -36,7 +40,8 @@ private fun header(index: Long, format: Int) = ByteBuffer.allocate(12).putInt(fo
 internal fun sha256() = MessageDigest.getInstance("SHA-256")
 internal fun MessageDigest.fingerprint() = digest().joinToString("") { "%02x".format(it) }
 
-data class BackupProof(val digest: String, val patients: Long, val entries: Long)
+data class BackupProof(val digest: String, val patients: Long, val entries: Long,
+    val format: Int, val photos: Long, val prescriptions: Long, val created: Long?)
 
 enum class BackupAction(val label: String) {
     CREATED("Manual backup"), ROTATED("Scheduled backup"), COPIED("Exported snapshot"),
@@ -46,6 +51,7 @@ enum class BackupAction(val label: String) {
 // Each row is authenticated separately, so image-heavy clinics never need a full in-memory copy.
 // Authenticated table boundaries and an authenticated end marker reject truncation or reordering.
 class ClinicBackup(private val database: ToothDatabase) {
+    fun lastCreated() = database.backups().lastCreated()
     fun history(limit: Int) = database.backups().history(limit)
 
     suspend fun record(operation: BackupAction, digest: String) {
@@ -71,7 +77,11 @@ class ClinicBackup(private val database: ToothDatabase) {
             // An older reader cannot decode position findings, including superseded revisions.
             // Choose the authenticated format inside the same snapshot as the exported rows.
             val codes = Condition.entries.filter { it.axis != null }.joinToString { "'${it.name}'" }
-            val format = db.query("SELECT 1 FROM clinical_conditions WHERE code IN ($codes) LIMIT 1").use {
+            val extended = extensions.any { name ->
+                db.query("SELECT 1 FROM $name LIMIT 1").use { it.moveToFirst() }
+            } || db.query("SELECT 1 FROM treatment_steps WHERE stage IN ('HOLD','SCHEDULED') LIMIT 1")
+                .use { it.moveToFirst() }
+            val format = if (extended) TDZ8 else db.query("SELECT 1 FROM clinical_conditions WHERE code IN ($codes) LIMIT 1").use {
                 if (it.moveToFirst()) TDZ6 else TDZ5
             }
             output.writeInt(format)
@@ -85,7 +95,8 @@ class ClinicBackup(private val database: ToothDatabase) {
                 output.writeInt(box.size)
                 output.write(box)
             }
-            for (table in tables) {
+            if (extended) frame(ByteBuffer.allocate(12).putInt(8).putLong(System.currentTimeMillis()).array())
+            for (table in if (extended) tables else priorTables) {
                 frame(table.toByteArray())
                 db.query("SELECT * FROM $table ORDER BY rowid").use { cursor ->
                     val names = cursor.columnNames
@@ -103,11 +114,11 @@ class ClinicBackup(private val database: ToothDatabase) {
     /** Parse every authenticated frame and column without writing to the clinic. */
     suspend fun verify(passphrase: String, stream: InputStream) = readArchive(passphrase, stream, apply = false)
 
-    suspend fun restore(passphrase: String, stream: InputStream) {
-        readArchive(passphrase, stream, apply = true)
+    suspend fun restore(passphrase: String, stream: InputStream, expectedDigest: String? = null) {
+        readArchive(passphrase, stream, apply = true, expectedDigest = expectedDigest)
     }
 
-    private suspend fun readArchive(passphrase: String, stream: InputStream, apply: Boolean) = withContext(Dispatchers.IO) {
+    private suspend fun readArchive(passphrase: String, stream: InputStream, apply: Boolean, expectedDigest: String? = null) = withContext(Dispatchers.IO) {
         require(passphrase.length in 12..256)
         val hash = sha256()
         val context = currentCoroutineContext()
@@ -115,8 +126,14 @@ class ClinicBackup(private val database: ToothDatabase) {
         var patients = 0L
         var entries = 0L
         val format = input.readInt()
-        check(format == TDZ6 || format == TDZ5 || format == LEGACY)
-        val source = if (format == LEGACY) originalTables else tables
+        check(format == TDZ8 || format == TDZ6 || format == TDZ5 || format == LEGACY)
+        val source = when (format) {
+            LEGACY -> originalTables
+            TDZ8 -> tables
+            else -> priorTables
+        }
+        var photos = 0L
+        var prescriptions = 0L
         val key = pinKey(passphrase, ByteArray(16).also { input.readFully(it) })
         var index = 0L
         fun read(): ByteArray {
@@ -133,6 +150,11 @@ class ClinicBackup(private val database: ToothDatabase) {
             source.associateWith { RecoveryColumns(db, it, format == LEGACY) }
         }
         fun parse(destination: SupportSQLiteDatabase?): BackupProof {
+            val created = if (format == TDZ8) {
+                val metadata = ByteBuffer.wrap(read())
+                check(metadata.remaining() == 12 && metadata.int == 8)
+                metadata.long.also { check(it > 0) }
+            } else null
             for (table in source) {
                 check(read().decodeToString(throwOnInvalidSequence = true) == table)
                 // Upgrades can change physical column order. Only verified local names enter SQL.
@@ -164,6 +186,8 @@ class ClinicBackup(private val database: ToothDatabase) {
                     }
                 }
                 when (table) {
+                    "clinical_photos" -> photos = count
+                    "prescriptions" -> prescriptions = count
                     "patients" -> patients = count
                     "entries" -> entries = count
                     "clinic", "app_settings" -> check(count == 1L)
@@ -175,7 +199,7 @@ class ClinicBackup(private val database: ToothDatabase) {
             }
             check(read().decodeToString() == "complete" && input.read() == -1)
             context.ensureActive()
-            return BackupProof(hash.fingerprint(), patients, entries)
+            return BackupProof(hash.fingerprint(), patients, entries, format and 15, photos, prescriptions, created)
         }
         if (!apply) return@withContext parse(null)
         database.withTransaction {
@@ -186,6 +210,7 @@ class ClinicBackup(private val database: ToothDatabase) {
                 }
             }
             val proof = parse(db)
+            check(expectedDigest == null || expectedDigest == proof.digest)
             db.validateRecoveredClinic()
             context.ensureActive()
             record(BackupAction.RESTORED, proof.digest)

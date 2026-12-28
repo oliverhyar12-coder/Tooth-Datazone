@@ -161,6 +161,9 @@ internal fun BackupHistory() {
     val backup = LocalFinance.current.repo.backup
     GlassCard {
         Text("Backup history", style = type.titleLarge)
+        Live(read = { backup.lastCreated() }) { stamp ->
+            Text(stamp?.let { "Last backup saved · ${it.displayTimestamp()}" } ?: "No backup saved on this device")
+        }
         Text("This device only. Matching fingerprints identify the same encrypted file. Verify saved copies and test a restore separately.",
             color = colors.onSurfaceVariant, style = type.bodyMedium)
         var limit by remember { mutableIntStateOf(5) }

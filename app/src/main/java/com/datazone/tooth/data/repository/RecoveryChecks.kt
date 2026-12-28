@@ -2,6 +2,9 @@ package com.datazone.tooth.data.repository
 
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.datazone.tooth.domain.*
+import com.datazone.tooth.data.database.Phase
+import com.datazone.tooth.data.database.Severity
+import com.datazone.tooth.data.database.Priority
 import com.datazone.tooth.domain.chart.*
 import com.datazone.tooth.domain.finance.*
 import java.time.LocalDate
@@ -14,7 +17,8 @@ internal class RecoveryColumns(db: SupportSQLiteDatabase, table: String, legacy:
             while (cursor.moveToNext()) {
                 val name = cursor.getString(1)
                 if (legacy && table == "patients" && (name == "alerts" || name == "dentalHistory")) continue
-                put(name, Column(name.removePrefix("item_"), cursor.getString(2), cursor.getInt(3) == 0 && cursor.getInt(5) == 0))
+                val field = if (table == "medicines" && name == "duration") "durationText" else name.removePrefix("item_")
+                put(name, Column(field, cursor.getString(2), cursor.getInt(3) == 0 && cursor.getInt(5) == 0))
             }
         }
     }
@@ -37,11 +41,11 @@ internal class RecoveryColumns(db: SupportSQLiteDatabase, table: String, legacy:
                 else -> error("Unsupported backup field")
             }
             when (name) {
-                "id", "changeId", "patientId", "examId", "invoiceId", "procedureId", "toothId",
+                "planId", "rxId", "paymentId", "patientVersion", "id", "changeId", "patientId", "examId", "invoiceId", "procedureId", "toothId",
                 "fileId", "imageId", "performedId", "seriesId", "previousId" -> check(value as Long > 0)
                 "revision" -> check(value as Long in 1..Int.MAX_VALUE.toLong())
-                "archived", "attention" -> check(value == 0L || value == 1L)
-                "birthDate", "registered", "examDate", "date" ->
+                "noAllergies", "acknowledged", "archived", "attention" -> check(value == 0L || value == 1L)
+                "reviewDue", "starts", "expected", "birthDate", "registered", "examDate", "date" ->
                     check(value is String && value.length == 10 && LocalDate.parse(value).year in 1..9999)
                 "theme" -> ThemeMode.valueOf(value as String)
                 "timeoutMinutes" -> check(Preferences.timeouts.any { it.toLong() == value })
@@ -52,6 +56,15 @@ internal class RecoveryColumns(db: SupportSQLiteDatabase, table: String, legacy:
                 "recordType" -> RecordType.valueOf(value as String)
                 "code" -> Condition.valueOf(value as String)
                 "face" -> Face.valueOf(value as String)
+                "severity" -> Severity.valueOf(value as String)
+                "priority" -> Priority.valueOf(value as String)
+                "phase" -> Phase.valueOf(value as String)
+                "quantity" -> check(value as Long in 1L..999L)
+                "price", "original" -> check(value as Long in 1..MAX_AMOUNT)
+                "estimate", "actual", "tax", "discount" -> check(value as Long in 0..MAX_AMOUNT)
+                "xPermille", "yPermille" -> check(value as Long in 0L..1000L)
+                "medication", "dosage", "frequency", "durationText", "credentials", "procedure" ->
+                    check(value is String && value.isNotBlank() && value.length <= 160 && value.safeText())
                 "stage" -> Stage.valueOf(value as String)
                 "status" -> VisitStatus.valueOf(value as String)
                 "kind" -> EntryKind.valueOf(value as String)
@@ -167,5 +180,32 @@ internal fun SupportSQLiteDatabase.validateRecoveredClinic() {
             OR e.description!=h.item_description OR e.supplier!=h.item_supplier OR e.imageId IS NOT h.item_imageId
             OR e.cadence!=h.item_cadence OR e.seriesId IS NOT h.item_seriesId OR e.occurrence!=h.item_occurrence))
         LIMIT 1""")
+    reject("""SELECT r.id FROM medical_reviews r JOIN patients p ON p.id=r.patientId
+        WHERE (r.severity='CRITICAL' AND r.acknowledged!=1) OR
+          (r.patientVersion=p.modifiedAt AND r.noAllergies=1 AND p.allergies!='') LIMIT 1""")
+    reject("""SELECT d.id FROM plan_details d JOIN treatment_steps s ON s.id=d.planId
+        JOIN exam_teeth t ON t.id=s.toothId JOIN dental_exams x ON x.id=t.examId
+        WHERE s.previousId IS NOT NULL OR d.starts<x.examDate OR d.expected<COALESCE(d.starts,x.examDate) LIMIT 1""")
+    reject("""SELECT d.id FROM plan_sessions d JOIN treatment_steps s ON s.id=d.planId
+        JOIN exam_teeth t ON t.id=s.toothId JOIN dental_exams x ON x.id=t.examId
+        WHERE s.previousId IS NOT NULL OR d.date<x.examDate LIMIT 1""")
+    reject("""SELECT p.fileId FROM clinical_photos p JOIN clinical_files f ON f.id=p.fileId
+        LEFT JOIN treatment_steps s ON s.id=p.planId LEFT JOIN exam_teeth t ON t.id=s.toothId
+        LEFT JOIN dental_exams x ON x.id=t.examId WHERE f.mime!='image/jpeg' OR
+        (p.planId IS NOT NULL AND (s.previousId IS NOT NULL OR x.patientId IS NOT f.patientId OR t.fdi IS NOT p.fdi))
+        LIMIT 1""")
+    reject("""SELECT r.id FROM prescriptions r LEFT JOIN medicines m ON m.rxId=r.id
+        GROUP BY r.id HAVING COUNT(m.id) NOT BETWEEN 1 AND 20 OR r.birthDate>r.date LIMIT 1""")
+    reject("""SELECT l.invoiceId FROM invoice_lines l JOIN entries e ON e.id=l.invoiceId
+        WHERE e.kind!='CHARGE' OR l.discount>l.quantity*l.price OR l.quantity*l.price-l.discount+l.tax>$MAX_AMOUNT LIMIT 1""")
+    reject("""SELECT e.id FROM entries e JOIN invoice_lines l ON l.invoiceId=e.id
+        GROUP BY e.id HAVING COUNT(*)>50 OR SUM(l.quantity*l.price-l.discount+l.tax)!=e.amount LIMIT 1""")
+    query("""SELECT e.currency,e.amount,x.original,x.lbpPerUsd,e.kind,e.invoiceId
+        FROM payment_exchange x JOIN entries e ON e.id=x.paymentId""").use { rows ->
+        while (rows.moveToNext()) {
+            check(rows.getString(4) == "INCOME" && !rows.isNull(5))
+            check(Tender.valueOf(rows.getString(0)).convertFromOther(rows.getLong(2), rows.getString(3)) == rows.getLong(1))
+        }
+    }
     query("PRAGMA quick_check(1)").use { check(it.moveToFirst() && it.getString(0) == "ok") }
 }

@@ -132,6 +132,13 @@ class RecoveryTest {
             val plan = repo.care.plan(id, exam, 26, Condition.CROWN, emptySet(), "Sample plan")
             repo.care.advance(id, plan, Stage.ONGOING, "In progress")
             repo.care.attach(id, "Sample file", "application/pdf", "%PDF-1.7".toByteArray() + attachment)
+            val photo = android.graphics.Bitmap.createBitmap(32, 32, android.graphics.Bitmap.Config.ARGB_8888)
+            val sample = ByteArrayOutputStream().also { photo.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            repo.clinical.photo(id, com.datazone.tooth.data.database.ClinicalPhoto(0,
+                com.datazone.tooth.data.database.Phase.BEFORE, day.toString(), plan, 26, "Synthetic"), sample.toByteArray())
+            val patient = LocalPatientRepository(db).find(id).first()!!
+            repo.clinical.issue(patient, "Test", "Sample", listOf(
+                com.datazone.tooth.data.database.Medicine(0, 0, "Sample", "Synthetic", "Test", "Test")))
             repo.backup.export(phrase, bytes)
         }
         temporaryClinic { db ->
@@ -163,7 +170,14 @@ class RecoveryTest {
             assertArrayEquals(attachment, repo.image(1))
             assertEquals(Stage.ONGOING, repo.care.pending(1).first().single().step.stage)
             assertArrayEquals("%PDF-1.7".toByteArray() + attachment, repo.care.read(1, 1))
-            assertEquals(3, repo.care.events(1, 10).first().size)
+            assertEquals(5, repo.care.events(1, 10).first().size)
+            assertEquals(8, proof.format)
+            assertEquals(1L, proof.photos)
+            assertEquals(1L, proof.prescriptions)
+            assertEquals("Sample", repo.clinical.prescription(1, 1).second.single().medication)
+            val file = repo.clinical.photos(1, false, 1, 5).first().single().photo
+            assertEquals(26, file.fdi)
+            assertEquals("image/jpeg", com.datazone.tooth.core.util.clinicalMime(repo.care.read(1, file.fileId)))
         }
     }
 }
