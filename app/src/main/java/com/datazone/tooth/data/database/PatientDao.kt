@@ -5,19 +5,13 @@ import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
+import androidx.room.RawQuery
+import androidx.sqlite.db.SupportSQLiteQuery
 import com.datazone.tooth.domain.PatientStats
 import com.datazone.tooth.domain.PatientSummary
 import kotlinx.coroutines.flow.Flow
 
-private const val SUMMARY = "SELECT id, name, birthDate, phone, archived, registered FROM patients "
-
-// Values are bound parameters. SQL wildcards in user input are literal characters.
-private const val LIST = SUMMARY + """
-    WHERE archived = :archived AND (
-        :term = '' OR instr(nameKey, :term) > 0 OR instr(emailKey, :term) > 0 OR
-        instr(printf('td-%06d', id), :term) > 0 OR
-        (:digits != '' AND instr(phoneDigits, :digits) > 0)
-    ) ORDER BY """
+internal const val SUMMARY = "SELECT id, name, birthDate, phone, archived, registered, modifiedAt, nameKey FROM patients "
 
 data class Candidate(
     @Embedded val summary: PatientSummary,
@@ -41,27 +35,24 @@ interface PatientDao {
     @Query(SUMMARY + "ORDER BY registered DESC, id DESC LIMIT 5")
     fun recent(): Flow<List<PatientSummary>>
 
-    @Query(LIST + "registered DESC, id DESC LIMIT :limit")
-    fun newest(archived: Boolean, term: String, digits: String, limit: Int): Flow<List<PatientSummary>>
+    @RawQuery(observedEntities = [PatientEntity::class])
+    fun register(query: SupportSQLiteQuery): Flow<List<PatientSummary>>
 
-    @Query(LIST + "registered ASC, id ASC LIMIT :limit")
-    fun oldest(archived: Boolean, term: String, digits: String, limit: Int): Flow<List<PatientSummary>>
+    @RawQuery(observedEntities = [PatientEntity::class, TreatmentStep::class, ExamToothEntity::class, ExamEntity::class])
+    fun registerWithPlans(query: SupportSQLiteQuery): Flow<List<PatientSummary>>
 
-    @Query(LIST + "nameKey, id LIMIT :limit")
-    fun alphabetical(archived: Boolean, term: String, digits: String, limit: Int): Flow<List<PatientSummary>>
-
-    @Query(LIST + "modifiedAt DESC, id DESC LIMIT :limit")
-    fun updated(archived: Boolean, term: String, digits: String, limit: Int): Flow<List<PatientSummary>>
-
+    // v1 did not collapse repeated whitespace. Keep those and non-ASCII keys for a
+    // full Kotlin comparison, including differences between Android Unicode versions.
     @Query("""
-        SELECT id, name, birthDate, phone, archived, registered, phoneDigits, emailKey
+        SELECT id, name, birthDate, phone, archived, registered, modifiedAt, nameKey, phoneDigits, emailKey
         FROM patients
         WHERE id != :excludeId AND (
-            phoneDigits = :digits OR emailKey = NULLIF(:email, '') OR birthDate = :dob
+            phoneDigits = :digits OR emailKey = NULLIF(:email, '') OR
+            (birthDate = :dob AND (nameKey = :name OR instr(nameKey,'  ')>0 OR nameKey GLOB '*[^ -~]*'))
         )
         ORDER BY archived, id
     """)
-    suspend fun candidates(excludeId: Long, digits: String, email: String, dob: String): List<Candidate>
+    suspend fun candidates(excludeId: Long, digits: String, email: String, dob: String, name: String): List<Candidate>
 
     @Query("SELECT * FROM patients WHERE id = :id")
     fun find(id: Long): Flow<PatientEntity?>
@@ -77,7 +68,7 @@ interface PatientDao {
 
     @Query("""
         UPDATE patients SET archived = :archive, modifiedAt = MAX(modifiedAt + 1, :now)
-        WHERE id = :id AND archived != :archive
+        WHERE id = :id AND archived != :archive AND (:expected IS NULL OR modifiedAt = :expected)
     """)
-    suspend fun setArchived(id: Long, archive: Boolean, now: Long): Int
+    suspend fun setArchived(id: Long, archive: Boolean, now: Long, expected: Long?): Int
 }

@@ -20,13 +20,34 @@ class ClinicSession internal constructor(
 ) : Closeable {
     val clinic: ClinicRepository = LocalClinicRepository(database)
     val patients: PatientRepository = LocalPatientRepository(database)
+    val finance = FinanceRepository(database)
     val dental: DentalRepository = LocalDentalRepository(database)
 
+    private var closed = false
+
+    // A background lock must never wipe the key while an unlock method is being bound.
+    @Synchronized
+    fun addPin(vault: CredentialVault, pin: String) {
+        check(!closed)
+        vault.setFirstPin(pin, secret)
+    }
+
+    @Synchronized
+    fun removePin(vault: CredentialVault, authenticated: Cipher) {
+        check(!closed)
+        vault.removePin(authenticated, secret)
+    }
+
+    @Synchronized
     fun enableBiometric(vault: CredentialVault, authenticated: Cipher) {
+        check(!closed)
         vault.enroll(authenticated, secret)
     }
 
+    @Synchronized
     override fun close() {
+        if (closed) return
+        closed = true
         try {
             database.close()
         } finally {
@@ -48,6 +69,11 @@ class SessionGateway @Inject constructor(
     suspend fun setup(profile: Clinic, pin: String): ClinicSession {
         check(status() == null)
         return open(vault.create(profile, pin))
+    }
+
+    suspend fun setupBiometric(clinic: Clinic, authenticated: Cipher): ClinicSession {
+        check(status() == null)
+        return open(vault.createBiometric(clinic, authenticated))
     }
 
     suspend fun login(pin: String) = open(vault.unlock(pin))

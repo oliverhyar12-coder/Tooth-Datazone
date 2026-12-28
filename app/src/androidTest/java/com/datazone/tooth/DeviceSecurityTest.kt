@@ -3,12 +3,14 @@ package com.datazone.tooth
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.datazone.tooth.core.security.AndroidDeviceKeys
 import com.datazone.tooth.core.security.CredentialVault
 import com.datazone.tooth.core.security.PinRejected
@@ -28,12 +30,38 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Run on a fresh, disposable test installation. Never replaces an existing clinic. */
+/** Run only on disposable Android installations that contain synthetic records. */
 @RunWith(AndroidJUnit4::class)
 class DeviceSecurityTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val db = EncryptedDatabaseFactory(context)
     private fun gateway() = SessionGateway(db, CredentialVault(context, AndroidDeviceKeys()))
+
+    @Test fun installedCandidateRetainsFictionalClinic() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("verifyCandidate") == "yes")
+        assertEquals(1, Settings.Global.getInt(context.contentResolver,
+            Settings.Global.AIRPLANE_MODE_ON))
+        assertTrue(BuildConfig.VERSION_CODE >= 8)
+        assertTrue(db.exists())
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var vm: SessionViewModel
+            scenario.onActivity {
+                assertTrue(it.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0)
+                vm = ViewModelProvider(it)[SessionViewModel::class.java]
+            }
+            withTimeout(300_000) { vm.gate.first { it is Gate.Locked } }
+            scenario.onActivity { vm.login("794261") } // Fictional clinic created by the earlier device fixture.
+            val gate = withTimeout(300_000) { vm.gate.first { it is Gate.Open } } as Gate.Open
+            assertEquals("Fictional Dental", gate.clinic.name)
+            val patient = gate.patients.find(1).first()!!
+            assertEquals("Fictional Patient", patient.info.name)
+            assertEquals("Fictional note for testing", patient.info.notes)
+            scenario.moveToState(Lifecycle.State.CREATED)
+            assertTrue(vm.gate.value is Gate.Locked)
+        }
+        assertEquals(PackageManager.PERMISSION_DENIED,
+            context.checkSelfPermission(Manifest.permission.INTERNET))
+    }
 
     @Test fun encryptedOfflineRoundTripAndActivityLock() = runBlocking {
         assumeTrue(!db.exists() && gateway().status() == null)

@@ -1,5 +1,11 @@
 # Room migration history
 
+## RC6 compatibility
+
+RC6 keeps Room at version 6. There is no DDL change, reset, or data rewrite on an RC5 update. Keep the package ID and signing identity consistent. The v1 through v5 fixtures exercise the registered upgrade paths to v6.
+
+Encrypted TDZ archive recovery is separate from Room migration. Older clinics may have a different physical column order. The reader matches the complete set of column names against the local schema before binding values in archive order. It validates typed values and rejects oversized or malformed frames. Restore requires an empty clinic and validates foreign keys, clinical history, treatment links, attachment parts, invoice ownership, payment currency and ledger revisions in the same transaction. An error rolls back the imported rows and the restore history entry together. Keep the original clinic and a previous verified backup until a full recovery drill succeeds.
+
 ## Version 1
 
 The clinic and app settings each have a single row. Patients have an auto-generated integer key, original creation and registration dates, last modification time and a reversible archive flag. The displayed patient number is derived from the integer key. Date-only values are local ISO calendar dates. Timestamps are epoch milliseconds.
@@ -35,10 +41,50 @@ Foreign keys protect each relationship. An additional composite foreign key ties
 
 `LocalDentalRepository` checks the patient is active and the exam belongs to that patient inside the write transaction. It compares the last change ID with the version the editor opened, validates all requested changes against that snapshot, and then inserts all revisions, surfaces and notes together. An invalid or stale change rejects the batch. The DAO exposes no destructive chart operations. This is application-level revision history, without cryptographic integrity guarantees against privileged database modification.
 
+## Version 3 → 4
+
+Room generates the additive migration from the exported version 3 and 4 schemas. It introduces six empty tables. Existing patients, archived records, chart revisions, local credentials and database encryption are unchanged. There are no initial financial postings.
+
+| Table | Data and safeguards |
+| --- | --- |
+| `entries` | Generated ID, kind, currency, amount in minor units, date, method, description, supplier, cadence, revision and archive flag. Optional foreign keys reference a patient, invoice, original recurring expense, completed clinical condition and receipt. Indexes cover all links, currency with archive and date, patient with currency and date, and active recurrence. Unique series ID and occurrence prevent double posting. |
+| `entry_history` | Timestamped snapshots keyed by entry ID and revision. Foreign keys to the ledger and original image preserve the audit trail. |
+| `receipts` | Compressed JPEG bytes with generated IDs. List queries leave image bytes out. |
+| `expense_categories` | Custom names keyed by a locale-independent lowercase value. Built-in categories ship with the application. |
+| `finance_preferences` | Singleton currency selection. A missing row defaults to USD. |
+| `appointments` | Patient foreign key, local date, start and duration in minutes, visit reason, status and revision. Indexed by date and start, patient and date, and status with date and start. |
+
+A single Room transaction validates identity, currency, treatment link, invoice capacity and revision, then posts the charge, any initial payment and audit snapshots. Payment rows point to charges. Totals exclude archived entries and count only cash movements. Outstanding balances include archived patients so archiving a patient cannot erase a debt. Appointment overlap checks and writes also share a transaction. No chart edit implicitly changes a financial entry.
+
+## Version 4 → 5
+
+Room generates an additive migration from the checked-in version 4 and 5 schemas. Existing IDs, keys, chart revisions, attachments, invoices, app settings and visits remain in the encrypted file. There is no data deletion or refiling of historical patients. Empty strings are the defaults for the new non-null patient columns `alerts` and `dentalHistory`. These mean unknown.
+
+| Added table | Integrity and access paths |
+| --- | --- |
+| `treatment_steps` | Append-only plan transitions. Indexed by tooth and stage. A unique predecessor and composite foreign key keep each chain on the same exam tooth. Completion has a unique link to the chart procedure. |
+| `record_events` | Patient foreign key, operation, detail and epoch timestamp, indexed by patient and sequence. Captures changes from this upgrade onward. |
+| `clinical_files` | Patient foreign key, label, MIME, size, timestamp and reversible archive state. A patient, archive and ID index keeps content out of list queries. |
+| `clinical_file_parts` | File foreign key and composite key of file ID and zero-based position. Chunks up to 256 KiB keep each blob below Android cursor-window and backup frame limits. |
+
+The portable writer now emits **TDZ5**, with the four new tables after the original fifteen. The reader accepts both TDZ4 and TDZ5. It checks the authenticated format, row sequence, allowed table order and column sets, required singleton rows, chunk continuity and lengths, plan completion links to the same patient, FDI site and procedure in a compatible exam, completion marker, end of stream and foreign keys. Legacy patient columns receive their new defaults. Unknown formats fail closed. Recovery never copies device credentials or executes SQL supplied by the file. Rehearse restoration on an empty installation before relying on a file.
+
+## Version 5 → 6
+
+Room generates an additive migration from the checked-in version 5 and 6 schemas. It adds `backup_events` with a numeric auto-generated primary key, operation, SHA-256 digest, and epoch-millisecond timestamp plus `index_backup_events_digest`. No patient rows, identifiers, credential envelopes or existing indexes are rewritten. Existing installations begin with empty backup history. The first entry appears after a successful backup, verified read, copy or restore.
+
+The reader and writer retain the TDZ4/TDZ5 rules above. The device-local history table stays outside the portable format and the empty-clinic guard. A successful restore logs the file digest in the same transaction. Restoration checks invoice and payment kind, currency, owner, archive status and sums, SQLite quick check and foreign keys before commit. The separate integrity check parses the file without applying rows.
+
 ## Testing and failure handling
 
-The shared `verifyUpgrade` fixture constructs a version 1 or 2 database from the corresponding exported JSON. It seeds active and archived patients, clinic and preferences, opens version 3, checks the old data and ID sequence, writes patient and chart fields and checks persistence after closing and reopening. It runs with framework SQLite in Robolectric and with SQLCipher in `EncryptedUpgradeTest`. [Testing](TESTING.md) also covers updating disposable installations of versions 1 and 2 without clearing them.
+The shared `verifyUpgrade` fixture constructs a version 1, 2, 3, 4 or 5 database from the corresponding exported JSON. It seeds active and archived patients, clinic and preferences, opens version 6, checks the old data and ID sequence, writes patient, chart and billing fields and checks persistence after closing and reopening. It runs with framework SQLite in Robolectric and with SQLCipher in `EncryptedUpgradeTest`. [Testing](TESTING.md) also covers updating disposable installations of versions 1 through 5 without clearing them.
 
-On a failed upgrade, preserve the device, database, vault and signing identity. Investigate the error on a disposable reproduction. Do not clear app storage, remove a key, reinstall an older build or construct a replacement clinic. No independent restore mechanism exists yet.
+On a failed upgrade, preserve the device, database, vault and signing identity. Investigate the error on a disposable reproduction. Do not clear app storage, remove a key, reinstall an older build or construct a replacement clinic. A previously verified version 4 or 5 backup can be restored on a separate empty installation. It cannot recover later changes.
 
 For a future change, increment the version, register an explicit migration, commit the new KSP export alongside earlier schemas and exercise each supported path on encrypted fixtures. Records belonging to a patient can reference `patients.id` through indexed foreign keys. Archiving must preserve associated data.
+
+## 1.0.0-rc.4 · Tooth position vocabulary
+
+The six position observations use the existing text condition code, tooth relationship and append-only revisions. No table, schema version, database key or migration changed. The application renders the current examination from those records. It stores no new model files or patient-specific copies.
+
+The writer checks the complete condition history inside the export transaction. When a position code exists, even in a superseded revision, it uses the authenticated **TDZ6** marker. Its 19-table layout is identical to TDZ5. Earlier apps reject the new marker before inserting rows they cannot read. Other backups still use TDZ5. This version reads TDZ4, TDZ5 and TDZ6. The backup marker is independent of Room version 6.

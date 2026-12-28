@@ -54,6 +54,9 @@ private const val FOR_EXAM = CHANGES + " AND e.id = :examId ORDER BY c.id"
 
 @Dao
 interface DentalDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM dental_exams WHERE patientId=:patientId AND examDate<:date)")
+    suspend fun hasExamBefore(patientId: Long, date: String): Boolean
+
     @Query(SUMMARIES + " GROUP BY e.id ORDER BY e.examDate DESC, e.id DESC")
     fun exams(patientId: Long): Flow<List<ExamRow>>
 

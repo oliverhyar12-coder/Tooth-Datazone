@@ -46,6 +46,57 @@ class OfflineTest {
 
     private fun gateway() = SessionGateway(database, CredentialVault(context, keys))
 
+    @Test fun biometricOnlySetupAndOptionalPinKeepOneUnlockMethod() = runBlocking {
+        val gateway = gateway()
+        val vault = gateway.vault
+        gateway.setupBiometric(clinic, vault.prepareSetup()).use {
+            assertFalse(vault.status()!!.hasPin)
+            assertTrue(runCatching { vault.disableBiometric() }.isFailure)
+            it.addPin(vault, pin)
+        }
+        gateway.login(pin).use { it.removePin(vault, vault.preparePinRemoval(pin)) }
+        assertFalse(vault.status()!!.hasPin)
+        assertTrue(runCatching { gateway.login(pin) }.isFailure)
+        gateway.login(vault.prepareBiometric(false)).use {
+            assertEquals(clinic, it.clinic.observeClinic().first())
+        }
+    }
+
+    @Test fun biometricFailureOrAbandonedConfirmationPreservesThePin() = runBlocking {
+        val gateway = gateway()
+        val vault = gateway.vault
+        gateway.setup(clinic, pin).use { session ->
+            session.enableBiometric(vault, vault.prepareBiometric(true))
+            assertThrows(PinRejected::class.java) { vault.preparePinRemoval("398176") }
+            vault.preparePinRemoval(pin) // Dismiss the prompt without completing it.
+            assertTrue(vault.status()!!.hasPin)
+            keys.replaceBiometricKey()
+            val changed = vault.preparePinRemoval(pin)
+            assertThrows(java.security.GeneralSecurityException::class.java) { session.removePin(vault, changed) }
+            assertTrue(vault.status()!!.hasPin)
+        }
+        gateway.login(pin).use { assertEquals(clinic, it.clinic.observeClinic().first()) }
+    }
+
+    @Test fun closedSessionCannotBindAWipedDatabaseSecret() = runBlocking {
+        val gateway = gateway()
+        val vault = gateway.vault
+        val closed = gateway.setupBiometric(clinic, vault.prepareSetup())
+        closed.close()
+        assertThrows(IllegalStateException::class.java) { closed.addPin(vault, pin) }
+        assertFalse(vault.status()!!.hasPin)
+        gateway.login(vault.prepareBiometric(false)).use { it.addPin(vault, pin) }
+        val second = gateway.login(pin)
+        val removal = vault.preparePinRemoval(pin)
+        second.close()
+        assertThrows(IllegalStateException::class.java) { second.removePin(vault, removal) }
+        vault.disableBiometric()
+        val enrollment = vault.prepareBiometric(true)
+        assertThrows(IllegalStateException::class.java) { second.enableBiometric(vault, enrollment) }
+        assertFalse(vault.status()!!.biometric)
+        gateway.login(pin).use { assertEquals(clinic, it.clinic.observeClinic().first()) }
+    }
+
     @Test fun offlineWorkflowPersistsAcrossReopening() = runBlocking {
         assertNull(gateway().status())
         val id = gateway().setup(clinic, pin).use { session ->
@@ -98,6 +149,39 @@ class OfflineTest {
         Unit
     }
 
+    private fun await(condition: () -> Boolean) {
+        val main = Shadows.shadowOf(Looper.getMainLooper())
+        repeat(600) {
+            main.idle()
+            if (condition()) return
+            Thread.sleep(25)
+        }
+        fail("Session transition timed out")
+    }
+
+    @Test fun aFailedBiometricKeyCleanupDoesNotHideACommittedPinChange() {
+        val gateway = gateway()
+        runBlocking {
+            gateway.setup(clinic, pin).use { it.enableBiometric(gateway.vault, gateway.vault.prepareBiometric(true)) }
+        }
+        val session = SessionViewModel(gateway, PatientSortStore(context))
+        await { session.gate.value is Gate.Locked && !session.busy.value }
+        session.login(pin)
+        await { session.gate.value is Gate.Open && !session.busy.value }
+        keys.failCleanup = true
+        val replacement = pin.reversed()
+        session.changePin(pin, replacement)
+        await { !session.busy.value }
+        assertFalse((session.gate.value as Gate.Locked).biometric)
+        assertTrue(session.message.value!!.contains("PIN changed"))
+        assertTrue(session.message.value!!.contains("unused key"))
+        assertThrows(PinRejected::class.java) { gateway.vault.unlock(pin) }
+        assertFalse(gateway.status()!!.biometric)
+        runBlocking {
+            gateway.login(replacement).use { assertEquals(clinic, it.clinic.observeClinic().first()) }
+        }
+    }
+
     @Test fun restartRequiresLoginAndInactivityClearsTheOpenSession() {
         runBlocking {
             gateway().setup(clinic, pin).use {
@@ -105,14 +189,6 @@ class OfflineTest {
             }
         }
         val main = Shadows.shadowOf(Looper.getMainLooper())
-        fun await(condition: () -> Boolean) {
-            repeat(600) {
-                main.idle()
-                if (condition()) return
-                Thread.sleep(25)
-            }
-            fail("Session transition timed out")
-        }
         val session = SessionViewModel(gateway(), PatientSortStore(context))
         await { session.gate.value is Gate.Locked && !session.busy.value }
         session.login(pin)
@@ -144,9 +220,13 @@ class OfflineTest {
 }
 
 internal class TestDeviceKeys : DeviceKeys {
+    var failCleanup = false
     private val device = SecretKeySpec(randomBytes(32), "AES")
-    private val bio = SecretKeySpec(randomBytes(32), "AES")
+    private var bio = SecretKeySpec(randomBytes(32), "AES")
+    fun replaceBiometricKey() { bio = SecretKeySpec(randomBytes(32), "AES") }
     override fun vault(create: Boolean): SecretKey = device
     override fun biometric(create: Boolean): SecretKey = bio
-    override fun forgetBiometric() = Unit
+    override fun forgetBiometric() {
+        if (failCleanup) throw java.security.KeyStoreException()
+    }
 }

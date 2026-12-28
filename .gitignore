@@ -23,3 +23,11 @@ secrets.properties
 *.log
 *.hprof
 .DS_Store
+*.tdz
+*.tdz.*
+*.jks.*
+*.pfx
+*.apks
+*.idsig
+*.csv
+*.hprof.*

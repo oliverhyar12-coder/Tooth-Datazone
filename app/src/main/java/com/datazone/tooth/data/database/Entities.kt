@@ -56,6 +56,8 @@ data class PatientEntity(
     @ColumnInfo(defaultValue = "''") val medications: String,
     @ColumnInfo(defaultValue = "''") val surgeries: String,
     @ColumnInfo(defaultValue = "''") val medicalHistory: String,
+    @ColumnInfo(defaultValue = "''") val alerts: String = "",
+    @ColumnInfo(defaultValue = "''") val dentalHistory: String = "",
     val nameKey: String,
     val phoneDigits: String,
     val registered: String,

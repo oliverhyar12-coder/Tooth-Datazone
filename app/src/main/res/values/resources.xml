@@ -1,10 +1,10 @@
 <resources>
     <string name="app_name">Tooth Data Zone</string>
-    <color name="navy">#0B253B</color>
+    <color name="brand_ink">#28231E</color>
     <style name="Theme.Tooth" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/navy</item>
+        <item name="android:windowBackground">@color/brand_ink</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@color/navy</item>
+        <item name="android:navigationBarColor">@color/brand_ink</item>
         <item name="android:windowDisablePreview">true</item>
         <item name="android:fontFamily">sans</item>
     </style>

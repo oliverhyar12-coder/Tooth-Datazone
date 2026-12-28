@@ -13,14 +13,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.datazone.tooth.R
-import com.datazone.tooth.presentation.theme.Mist
-import com.datazone.tooth.presentation.theme.Sea
+import com.datazone.tooth.presentation.theme.ClinicLayout
+import com.datazone.tooth.presentation.theme.BrandMuted
+import com.datazone.tooth.presentation.theme.BrandGold
 
 val colors: ColorScheme @Composable get() = MaterialTheme.colorScheme
 val type: Typography @Composable get() = MaterialTheme.typography
@@ -49,7 +52,7 @@ fun Brand(compact: Boolean = false) {
         Glyph(R.drawable.tooth, 38.dp, Color.Unspecified, if (compact) "Tooth Data Zone" else null)
         if (!compact) Column {
             Text("Tooth Data Zone", color = Color.White, style = type.titleMedium)
-            Text("by Data Zone", color = Mist, style = type.labelMedium)
+            Text("by Data Zone", color = BrandMuted, style = type.labelMedium)
         }
     }
 }
@@ -63,19 +66,7 @@ fun PrimaryAction(
     busy: Boolean = false,
     enabled: Boolean = true,
 ) {
-    Button(
-        onClick = onClick, enabled = enabled && !busy, modifier = modifier.heightIn(min = 52.dp),
-        shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-    ) {
-        if (busy) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = LocalContentColor.current, strokeWidth = 2.dp)
-            Spacer(Modifier.width(10.dp))
-        } else if (icon != null) {
-            Glyph(icon, 20.dp)
-            Spacer(Modifier.width(10.dp))
-        }
-        Text(label, style = type.labelLarge, textAlign = TextAlign.Center)
-    }
+    GlassButton(label, onClick, modifier, icon, busy, enabled)
 }
 
 @Composable
@@ -84,19 +75,14 @@ fun Panel(
     padding: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-        color = colors.surface, border = BorderStroke(1.dp, colors.outlineVariant),
-    ) {
-        Column(Modifier.padding(padding), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
-    }
+    GlassCard(modifier, padding, content)
 }
 
 @Composable
-fun OfflineBadge(onNavy: Boolean = false) {
-    val text = if (onNavy) Sea else colors.onPrimaryContainer
+fun OfflineBadge(onBrandInk: Boolean = false) {
+    val text = if (onBrandInk) BrandGold else colors.onPrimaryContainer
     Row(
-        Modifier.background(if (onNavy) Sea.copy(alpha = .09f) else colors.primaryContainer, CircleShape)
+        Modifier.background(if (onBrandInk) BrandGold.copy(alpha = .09f) else colors.primaryContainer, CircleShape)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -107,13 +93,13 @@ fun OfflineBadge(onNavy: Boolean = false) {
 }
 
 @Composable
-fun PageTitle(title: String, subtitle: String? = null, back: (() -> Unit)? = null) {
+fun GlassTopBar(title: String, subtitle: String? = null, back: (() -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (back != null) {
             IconButton(onClick = back) { Glyph(R.drawable.ic_arrow_left, description = "Back") }
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = type.headlineMedium)
+            Text(title, Modifier.semantics { heading() }, style = type.headlineMedium)
             if (subtitle != null) Text(subtitle, style = type.bodyMedium, color = colors.onSurfaceVariant)
         }
     }
@@ -122,15 +108,19 @@ fun PageTitle(title: String, subtitle: String? = null, back: (() -> Unit)? = nul
 @Composable
 fun ScrollPage(
     modifier: Modifier = Modifier,
-    limit: Dp = 940.dp,
+    limit: Dp = Dp.Infinity,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val inset = if (maxWidth < 600.dp) 18.dp else 32.dp
+        val inset = when {
+            maxWidth < ClinicLayout.compactPhoneBreakpoint -> ClinicLayout.compactPhoneInset
+            maxWidth < ClinicLayout.navigationBreakpoint -> ClinicLayout.phoneInset
+            else -> ClinicLayout.tabletInset
+        }
         Column(
             Modifier.widthIn(max = limit).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(inset),
-            verticalArrangement = Arrangement.spacedBy(20.dp), content = content,
+                .padding(inset).testTag("clinic-page-content"),
+            verticalArrangement = Arrangement.spacedBy(ClinicLayout.sectionGap), content = content,
         )
     }
 }
@@ -138,7 +128,8 @@ fun ScrollPage(
 @Composable
 fun ErrorLine(text: String) {
     Row(
-        Modifier.fillMaxWidth().background(colors.errorContainer, MaterialTheme.shapes.small).padding(14.dp),
+        Modifier.fillMaxWidth().background(colors.errorContainer, MaterialTheme.shapes.small)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Glyph(R.drawable.ic_circle_alert, 18.dp, colors.onErrorContainer)
@@ -147,7 +138,7 @@ fun ErrorLine(text: String) {
 }
 
 @Composable
-fun EmptyPanel(
+fun EmptyState(
     title: String, detail: String, icon: Int = R.drawable.ic_book_user,
     action: String? = null, onClick: () -> Unit = {},
 ) {
@@ -156,21 +147,17 @@ fun EmptyPanel(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Emblem(icon, 52.dp)
-        Text(title, style = type.titleLarge, textAlign = TextAlign.Center)
+        Text(title, Modifier.semantics { heading() }, style = type.titleLarge, textAlign = TextAlign.Center)
         Text(detail, style = type.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
         if (action != null) TextButton(onClick) { Text(action) }
     }
 }
 
 @Composable
-fun Loading() {
-    Box(Modifier.fillMaxWidth().padding(42.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp)
-    }
-}
+fun Loading() = LoadingSkeleton()
 
 @Composable
-fun ReadError(retry: () -> Unit) = EmptyPanel(
+fun ReadError(retry: () -> Unit) = EmptyState(
     "Couldn’t load records", "Check local storage and try again.",
     R.drawable.ic_shield_alert, "Try again", retry,
 )
@@ -198,7 +185,8 @@ fun <T> Options(
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
         OutlinedButton(
-            { expanded = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            { expanded = true }, Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
             shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, colors.outline),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         ) {
@@ -214,10 +202,12 @@ fun <T> Options(
         }
         DropdownMenu(expanded, { expanded = false }) {
             values.forEach { value ->
+                val checked = value == selected
                 DropdownMenuItem(
+                    modifier = Modifier.semantics { this.selected = checked },
                     text = { Text(describe(value)) },
                     onClick = { expanded = false; onSelect(value) },
-                    trailingIcon = { if (value == selected) Glyph(R.drawable.ic_check, tint = colors.primary) },
+                    trailingIcon = { if (checked) Glyph(R.drawable.ic_check, tint = colors.primary) },
                 )
             }
         }

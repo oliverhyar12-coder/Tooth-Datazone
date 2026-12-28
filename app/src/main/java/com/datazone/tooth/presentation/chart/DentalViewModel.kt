@@ -98,7 +98,10 @@ class DentalViewModel(
         val selection = if (s.data?.comparison != null) {
             if (!dentition.contains(fdi) && s.data?.comparison?.exam?.dentition?.contains(fdi) != true) return
             Selection(setOf(fdi))
-        } else s.selection.tap(fdi, dentition)
+        } else {
+            if (!dentition.contains(fdi)) return
+            s.selection.tap(fdi, dentition)
+        }
         _state.value = s.copy(selection = selection)
     }
 

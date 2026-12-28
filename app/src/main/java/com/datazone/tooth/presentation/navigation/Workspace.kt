@@ -3,6 +3,8 @@ package com.datazone.tooth.presentation.navigation
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -29,6 +31,7 @@ import com.datazone.tooth.presentation.auth.Gate
 import com.datazone.tooth.presentation.auth.SessionViewModel
 import com.datazone.tooth.presentation.components.*
 import com.datazone.tooth.presentation.dashboard.Dashboard
+import com.datazone.tooth.presentation.finance.*
 import com.datazone.tooth.presentation.chart.DentalViewModel
 import com.datazone.tooth.presentation.chart.DentalWorkspace
 import com.datazone.tooth.domain.PatientQuery
@@ -39,18 +42,21 @@ import com.datazone.tooth.presentation.patients.PatientsViewModel
 import com.datazone.tooth.presentation.settings.ChangePin
 import com.datazone.tooth.presentation.settings.EditClinic
 import com.datazone.tooth.presentation.settings.Settings
+import com.datazone.tooth.presentation.settings.SessionAutomation
 import com.datazone.tooth.presentation.theme.*
 
-private enum class Section(val route: String, val label: String, val icon: Int) {
+internal enum class Section(val route: String, val label: String, val icon: Int) {
     HOME("home", "Dashboard", R.drawable.ic_layout_dashboard),
     PATIENTS("patients", "Patients", R.drawable.ic_users_round),
+    SCHEDULE("schedule", "Schedule", R.drawable.ic_calendar_days),
+    FINANCE("finance", "Finance", R.drawable.ic_wallet),
     SETTINGS("settings", "Settings", R.drawable.ic_settings_2),
 }
 
 @Composable
 fun Workspace(
     open: Gate.Open, session: SessionViewModel, busy: Boolean, message: String?,
-    available: Boolean, biometric: () -> Unit,
+    available: Boolean, biometric: (pinToRemove: String?) -> Unit,
 ) {
     // All patient screens and cached query results share only this unlocked lifetime.
     val owner = remember(open.patients) {
@@ -58,13 +64,16 @@ fun Workspace(
     }
     DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) {
-        val patients = viewModel { PatientsViewModel(open.patients, session.sortPreference, open.dental) }
+        val finance = viewModel { FinanceViewModel(open.finance, open.patients) }
+        val patients = viewModel { PatientsViewModel(open.patients, session.sortPreference, open.dental, finance.today) }
         val nav = rememberNavController()
         val entry by nav.currentBackStackEntryAsState()
         val route = entry?.destination?.route ?: Section.HOME.route
         val section = when (route.substringBefore('/')) {
             "patients" -> Section.PATIENTS
             "settings" -> Section.SETTINGS
+            "schedule" -> Section.SCHEDULE
+            "finance" -> Section.FINANCE
             else -> Section.HOME
         }
         val editing = route.endsWith("/edit") || route.endsWith("/add") || route.endsWith("/pin") || route.endsWith("/chart")
@@ -97,18 +106,16 @@ fun Workspace(
                 session.dismissMessage()
             }
         }
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val tablet = maxWidth >= 600.dp
-            val compact = maxWidth < 960.dp || (section == Section.PATIENTS && maxWidth < 1200.dp)
-            Row(Modifier.fillMaxSize()) {
-                if (tablet && !editing) {
-                    Sidebar(open.clinic.name, compact, section, ::go, session::lock)
-                }
-                Scaffold(
-                    modifier = Modifier.weight(1f), contentWindowInsets = WindowInsets(0),
-                    snackbarHost = { SnackbarHost(snackbar) },
-                    bottomBar = { if (!tablet && !editing) PhoneBar(section, ::go) },
-                ) { padding ->
+        LaunchedEffect(finance.notice) {
+            finance.notice?.let {
+                snackbar.showSnackbar(it)
+                finance.notice = null
+            }
+        }
+        CompositionLocalProvider(LocalFinance provides finance) {
+            SessionAutomation {
+                FinanceSheets(finance, open.clinic)
+                AdaptiveScaffold(open.clinic.name, section, editing, ::go, session::lock, snackbar) { padding ->
                     NavHost(
                         nav, Section.HOME.route, Modifier.fillMaxSize().padding(padding),
                         enterTransition = { fadeIn(tween(160)) + slideInHorizontally(tween(180)) { it / 32 } },
@@ -116,7 +123,8 @@ fun Workspace(
                         popEnterTransition = { fadeIn(tween(150)) },
                     ) {
                         composable(Section.HOME.route) {
-                            Dashboard(open.clinic, patients, ::add, ::details) { archived ->
+                            Dashboard(open.clinic, patients, ::add, ::details,
+                                { go(Section.SCHEDULE) }, { go(Section.FINANCE) }) { archived ->
                                 patients.filter(PatientQuery(order = patients.query.value.order, archived = archived))
                                 go(Section.PATIENTS)
                             }
@@ -149,12 +157,15 @@ fun Workspace(
                             val part = ProfileSection.valueOf(checkNotNull(args.getString("part")))
                             PatientEditor(args.getLong("id"), part, patients, ::back, ::details)
                         }
+                        composable(Section.SCHEDULE.route) { Schedule() }
+                        composable(Section.FINANCE.route) { Finance(::details) }
                         composable(Section.SETTINGS.route) {
                             Settings(
                                 open, available, busy, { nav.navigate("settings/edit") },
                                 { nav.navigate("settings/pin") },
-                                { if (open.biometric) session.disableBiometric() else biometric() },
+                                { if (open.biometric) session.disableBiometric() else biometric(null) },
                                 session::updatePreferences, session::lock,
+                                { value, remove -> if (remove) biometric(value) else session.addPin(value) },
                             )
                         }
                         composable("settings/edit") {
@@ -169,27 +180,43 @@ fun Workspace(
 }
 
 @Composable
-private fun PhoneBar(selected: Section, go: (Section) -> Unit) {
-    NavigationBar(containerColor = colors.surface, windowInsets = WindowInsets(0)) {
-        Section.entries.forEach {
-            NavigationBarItem(
-                selected == it, { go(it) }, icon = { Glyph(it.icon) }, label = { Text(it.label) },
-                colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = colors.primaryContainer, selectedIconColor = colors.onPrimaryContainer,
-                    selectedTextColor = colors.primary,
-                ),
-            )
+private fun AdaptiveScaffold(
+    clinic: String, section: Section, editing: Boolean, go: (Section) -> Unit, lock: () -> Unit,
+    snackbar: SnackbarHostState, content: @Composable (PaddingValues) -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    val choose: (Section) -> Unit = {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        go(it)
+    }
+    PremiumBackground {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val tablet = maxWidth >= ClinicLayout.navigationBreakpoint ||
+                (maxHeight < ClinicLayout.shortWindow && maxWidth >= ClinicLayout.landscapeNavigationBreakpoint)
+            val compact = maxWidth < ClinicLayout.expandedNavigationBreakpoint ||
+                (section == Section.PATIENTS && maxWidth < ClinicLayout.patientExpandedNavigationBreakpoint)
+            Row(Modifier.fillMaxSize()) {
+                if (tablet && !editing) GlassSidebar(clinic, compact, section, choose, lock)
+                Scaffold(
+                    modifier = Modifier.weight(1f), contentWindowInsets = WindowInsets(0),
+                    containerColor = Color.Transparent, contentColor = colors.onBackground,
+                    snackbarHost = { SnackbarHost(snackbar) },
+                    bottomBar = { if (!tablet && !editing) GlassNavigationBar(section, choose) },
+                    content = content,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun Sidebar(
+private fun GlassSidebar(
     clinic: String, compact: Boolean, selected: Section, go: (Section) -> Unit, lock: () -> Unit,
 ) {
     Column(
-        Modifier.width(if (compact) 84.dp else 248.dp).fillMaxHeight().background(Navy)
-            .padding(horizontal = if (compact) 10.dp else 16.dp, vertical = 20.dp),
+        Modifier.width(if (compact) ClinicLayout.compactNavigationWidth else ClinicLayout.expandedNavigationWidth)
+            .fillMaxHeight().background(BrandInk)
+            .padding(horizontal = if (compact) 6.dp else 14.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
@@ -201,17 +228,17 @@ private fun Sidebar(
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(color = Color.White.copy(alpha = .14f))
             if (!compact) {
-                Text(clinic, Modifier.fillMaxWidth().padding(14.dp), color = Mist,
+                Text(clinic, Modifier.fillMaxWidth().padding(14.dp), color = BrandMuted,
                     style = type.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             } else Spacer(Modifier.height(10.dp))
             Section.entries.forEach { item ->
                 val active = selected == item
-                val tint by animateColorAsState(if (active) Sea else Mist, label = "Section color")
+                val tint by animateColorAsState(if (active) Color.White else BrandMuted, label = "Section color")
                 Row(
                     Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-                        .background(if (active) Sea.copy(alpha = .13f) else Color.Transparent)
+                        .background(if (active) BrandGold.copy(alpha = .18f) else Color.Transparent)
                         .selectable(active, role = Role.Tab) { go(item) }
-                        .heightIn(min = 56.dp).padding(horizontal = 12.dp),
+                        .heightIn(min = ClinicLayout.controlHeight).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = if (compact) Arrangement.Center else Arrangement.spacedBy(14.dp),
                 ) {
@@ -221,10 +248,10 @@ private fun Sidebar(
             }
         }
         TextButton(lock, Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-            Glyph(R.drawable.ic_lock_keyhole, tint = Mist, description = if (compact) "Lock clinic" else null)
+            Glyph(R.drawable.ic_lock_keyhole, tint = BrandMuted, description = if (compact) "Lock clinic" else null)
             if (!compact) {
                 Spacer(Modifier.width(12.dp))
-                Text("Lock clinic", Modifier.weight(1f), color = Mist)
+                Text("Lock clinic", Modifier.weight(1f), color = BrandMuted)
             }
         }
     }

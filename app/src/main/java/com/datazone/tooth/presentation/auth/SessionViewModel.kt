@@ -28,17 +28,27 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+enum class BiometricPurpose(val title: String) {
+    UNLOCK("Unlock Tooth Data Zone"),
+    ENROLL("Enable biometric unlock"),
+    REMOVE_PIN("Verify biometrics to remove PIN"),
+}
+
+private class PendingPrompt(val cipher: Cipher, val purpose: BiometricPurpose, val setup: Clinic? = null)
+
 sealed interface Gate {
     data object Starting : Gate
     data object Setup : Gate
     data object Unavailable : Gate
-    data class Locked(val biometric: Boolean, val retryAt: Long) : Gate
+    data class Locked(val biometric: Boolean, val retryAt: Long, val hasPin: Boolean = true) : Gate
     data class Open(
         val patients: PatientRepository,
         val clinic: Clinic,
         val preferences: Preferences,
         val biometric: Boolean,
         val dental: DentalRepository,
+        val finance: com.datazone.tooth.data.repository.FinanceRepository,
+        val hasPin: Boolean = true,
     ) : Gate
 }
 
@@ -59,7 +69,7 @@ class SessionViewModel @Inject constructor(
     private var timer: Job? = null
     private var observer: Job? = null
     private var generation = 0
-    private var prompt: Cipher? = null
+    private var prompt: PendingPrompt? = null
 
     init { refresh() }
 
@@ -69,7 +79,7 @@ class SessionViewModel @Inject constructor(
 
     private fun lockedState(): Gate {
         val status = gateway.status() ?: return Gate.Setup
-        return Gate.Locked(status.biometric, SystemClock.elapsedRealtime() + status.delayMillis)
+        return Gate.Locked(status.biometric, SystemClock.elapsedRealtime() + status.delayMillis, status.hasPin)
     }
 
     fun dismissMessage() { _message.value = null }
@@ -82,9 +92,9 @@ class SessionViewModel @Inject constructor(
         val started = generation
         var acquired: ClinicSession? = null
         try {
-            val biometric = withContext(NonCancellable + Dispatchers.IO) {
+            val vaultStatus = withContext(NonCancellable + Dispatchers.IO) {
                 acquired = open()
-                gateway.status()?.biometric == true
+                checkNotNull(gateway.status())
             }
             if (started != generation || !viewModelScope.isActive) {
                 _gate.value = withContext(Dispatchers.IO) { lockedState() }
@@ -100,8 +110,8 @@ class SessionViewModel @Inject constructor(
                         clinic to prefs
                     }.collect { (clinic, prefs) ->
                         if (session !== live) return@collect
-                        val enabled = (_gate.value as? Gate.Open)?.biometric ?: biometric
-                        _gate.value = Gate.Open(live.patients, clinic, prefs, enabled, live.dental)
+                        val enabled = (_gate.value as? Gate.Open)?.biometric ?: vaultStatus.biometric
+                        _gate.value = Gate.Open(live.patients, clinic, prefs, enabled, live.dental, live.finance, vaultStatus.hasPin)
                         scheduleLock(prefs)
                     }
                 } catch (cancel: CancellationException) {
@@ -142,7 +152,8 @@ class SessionViewModel @Inject constructor(
         observer?.cancel()
         val live = session ?: return
         session = null
-        _gate.value = Gate.Locked((_gate.value as? Gate.Open)?.biometric == true, 0)
+        val prior = _gate.value as? Gate.Open
+        _gate.value = Gate.Locked(prior?.biometric == true, 0, prior?.hasPin != false)
         _message.value = null
         release(live)
         if (!_busy.value) refresh()
@@ -165,49 +176,98 @@ class SessionViewModel @Inject constructor(
 
     fun changePin(old: String, new: String) = action {
         if (session == null) return@action
-        withContext(Dispatchers.IO) { gateway.vault.changePin(old, new) }
+        val cleaned = withContext(Dispatchers.IO) { gateway.vault.changePin(old, new) }
         setBiometric(false)
         lock()
-        _message.value = "PIN changed. Unlock with your new PIN."
+        _message.value = if (cleaned) "PIN changed. Unlock with your new PIN."
+            else "PIN changed. Use the new PIN. Biometric unlock is off, but Android couldn’t remove the unused key."
     }
 
-    fun requestBiometric(show: (Cipher, Boolean) -> Unit) = action {
+    fun requestSetup(profile: Clinic, show: (Cipher, BiometricPurpose) -> Unit) = action {
+        if (_gate.value != Gate.Setup) return@action
         val token = generation
-        val enroll = session != null
+        val cipher = withContext(Dispatchers.IO) { gateway.vault.prepareSetup() }
+        if (generation == token) present(PendingPrompt(cipher, BiometricPurpose.ENROLL, profile), show)
+    }
+
+    fun addPin(value: String) = action {
+        val live = session ?: return@action
+        withContext(Dispatchers.IO) { live.addPin(gateway.vault, value) }
+        relockAfterPinChange()
+    }
+
+    private suspend fun relockAfterPinChange() {
+        lock()
+        _gate.value = withContext(Dispatchers.IO) { lockedState() }
+    }
+
+    private fun present(request: PendingPrompt, show: (Cipher, BiometricPurpose) -> Unit) {
+        prompt = request
+        try {
+            show(request.cipher, request.purpose)
+        } catch (failure: Exception) {
+            prompt = null
+            throw failure
+        }
+    }
+
+    fun requestBiometric(show: (Cipher, BiometricPurpose) -> Unit, pinToRemove: String? = null) = action {
+        val token = generation
+        val purpose = when {
+            pinToRemove != null -> {
+                val open = gate.value as? Gate.Open ?: return@action
+                if (!open.hasPin || !open.biometric) return@action
+                BiometricPurpose.REMOVE_PIN
+            }
+            session != null -> BiometricPurpose.ENROLL
+            else -> BiometricPurpose.UNLOCK
+        }
         val cipher = try {
-            withContext(Dispatchers.IO) { gateway.vault.prepareBiometric(enroll) }
+            withContext(Dispatchers.IO) {
+                if (pinToRemove != null) gateway.vault.preparePinRemoval(pinToRemove)
+                else gateway.vault.prepareBiometric(purpose == BiometricPurpose.ENROLL)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: PinRejected) {
+            throw error
         } catch (_: Exception) {
-            _message.value = "Biometrics unavailable. Use your PIN and check device enrollment."
+            _message.value = if (pinToRemove != null) "Couldn’t verify biometrics. Your PIN is still active."
+                else "Biometrics unavailable. Check device enrollment and use your PIN if available."
             return@action
         }
-        if (generation == token) {
-            prompt = cipher
-            show(cipher, enroll)
-        }
+        if (generation == token) present(PendingPrompt(cipher, purpose), show)
     }
 
     fun biometricFinished(cipher: Cipher?) {
-        val expected = prompt ?: return
+        val request = prompt ?: return
         prompt = null
-        if (cipher !== expected) {
-            _message.value = "Biometric verification cancelled. Your PIN is still available."
+        if (cipher !== request.cipher) {
+            _message.value = "Biometric verification cancelled."
             return
         }
-        val live = session
-        if (live == null) {
-            authenticate { gateway.login(cipher) }
-        } else {
-            action {
-                withContext(Dispatchers.IO) { live.enableBiometric(gateway.vault, cipher) }
-                setBiometric(true)
+        val profile = request.setup
+        when {
+            profile != null -> authenticate { gateway.setupBiometric(profile, cipher) }
+            request.purpose == BiometricPurpose.UNLOCK -> authenticate { gateway.login(cipher) }
+            else -> action {
+                val live = session ?: return@action
+                if (request.purpose == BiometricPurpose.REMOVE_PIN) {
+                    withContext(Dispatchers.IO) { live.removePin(gateway.vault, cipher) }
+                    relockAfterPinChange()
+                } else {
+                    withContext(Dispatchers.IO) { live.enableBiometric(gateway.vault, cipher) }
+                    setBiometric(true)
+                }
             }
         }
     }
 
     fun disableBiometric() = action {
         if (session == null) return@action
-        withContext(Dispatchers.IO) { gateway.vault.disableBiometric() }
+        val cleaned = withContext(Dispatchers.IO) { gateway.vault.disableBiometric() }
         setBiometric(false)
+        if (!cleaned) _message.value = "Biometric unlock is off, but Android couldn’t remove the unused key."
     }
 
     private fun setBiometric(enabled: Boolean) {
@@ -216,7 +276,7 @@ class SessionViewModel @Inject constructor(
     }
 
     private fun action(block: suspend () -> Unit) {
-        if (_busy.value) return
+        if (_busy.value || prompt != null) return
         _busy.value = true
         dismissMessage()
         viewModelScope.launch {
@@ -252,6 +312,7 @@ class SessionViewModel @Inject constructor(
 
     override fun onCleared() {
         generation++
+        prompt = null
         session?.let(::release)
         session = null
     }

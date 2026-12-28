@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -25,6 +26,7 @@ import com.datazone.tooth.R
 import com.datazone.tooth.core.util.displayDate
 import com.datazone.tooth.domain.*
 import com.datazone.tooth.presentation.components.*
+import com.datazone.tooth.presentation.theme.ClinicLayout
 
 @Composable
 fun PatientDirectory(
@@ -34,7 +36,7 @@ fun PatientDirectory(
     val result by vm.results.collectAsStateWithLifecycle()
     val focus = LocalFocusManager.current
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val split = maxWidth >= 810.dp
+        val split = maxWidth >= ClinicLayout.splitRegisterBreakpoint
         val listWidth = (maxWidth * .36f).coerceIn(320.dp, 412.dp)
         val selected = selection ?: if (split) (result as? Load.Ready)?.value?.firstOrNull()?.id else null
         BackHandler(!split && selected != null) { vm.select(null) }
@@ -63,7 +65,7 @@ fun PatientDirectory(
                         Loading()
                     } else {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            EmptyPanel("No patient selected", "Select a record to review the patient profile.")
+                            EmptyState("No patient selected", "Select a record to review the patient profile.")
                         }
                     }
                 }
@@ -79,7 +81,7 @@ private fun Register(
 ) {
     val filter by vm.query.collectAsStateWithLifecycle()
     val state = rememberLazyListState()
-    LaunchedEffect(filter.text, filter.order, filter.archived) { state.scrollToItem(0) }
+    LaunchedEffect(filter) { state.scrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(bottom = 20.dp)) {
         item {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -87,7 +89,7 @@ private fun Register(
                     Text("Patients", Modifier.weight(1f), style = type.headlineSmall)
                     PrimaryAction("Add patient", add, icon = R.drawable.ic_plus)
                 }
-                Input(
+                GlassTextField(
                     "Name, ID, phone or email", filter.text,
                     { vm.filter(filter.copy(text = it.take(254))) }, icon = R.drawable.ic_search,
                     trailing = if (filter.text.isBlank()) null else ({
@@ -111,23 +113,35 @@ private fun Register(
                         ) { Text(if (archived) "Archived" else "Active") }
                     }
                 }
+                PatientFilters(filter.filters) { vm.filter(filter.copy(filters = it)) }
                 SortSelector(filter.order) { vm.filter(filter.copy(order = it)) }
             }
             HorizontalDivider()
         }
         when (result) {
-            Load.Reading -> item { Loading() }
+            Load.Reading -> item { LoadingSkeleton() }
             Load.Failed -> item { ReadError(vm::retry) }
             is Load.Ready -> {
                 val rows = result.value
+                if (filter.after != null) item {
+                    TextButton({ vm.previousPage(filter) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Glyph(R.drawable.ic_chevron_left)
+                        Text("Previous patients")
+                    }
+                }
                 if (rows.isEmpty()) item {
                     when {
-                        filter.text.isNotBlank() -> EmptyPanel(
+                        filter.after != null -> EmptyState("End of results", "Return to the previous page or change your search.")
+                        filter.filters.count > 0 -> EmptyState(
+                            "No matching patients", "Change or clear the current filters.", R.drawable.ic_search,
+                            "Clear filters", { vm.filter(filter.copy(filters = com.datazone.tooth.domain.RegisterFilters())) },
+                        )
+                        filter.text.isNotBlank() -> EmptyState(
                             "No matching patients", "Check the spelling or switch between active and archived records.",
                             R.drawable.ic_search, "Clear search", { vm.filter(filter.copy(text = "")) },
                         )
-                        filter.archived -> EmptyPanel("Archive is empty", "Archived patients will appear here.", R.drawable.ic_archive)
-                        else -> EmptyPanel("No active patients", "Use Add patient to create your first record.")
+                        filter.archived -> EmptyState("Archive is empty", "Archived patients will appear here.", R.drawable.ic_archive)
+                        else -> EmptyState("No active patients", "Use Add patient to create your first record.")
                     }
                 }
                 items(rows.take(filter.limit), key = { it.id }) { row ->
@@ -135,7 +149,10 @@ private fun Register(
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 }
                 if (rows.size > filter.limit) item {
-                    TextButton(vm::more, Modifier.fillMaxWidth()) { Text("Show more patients") }
+                    TextButton({ vm.nextPage(filter, rows[filter.limit - 1]) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text("Next patients")
+                        Glyph(R.drawable.ic_chevron_right)
+                    }
                 }
             }
         }
@@ -166,11 +183,17 @@ private fun SortSelector(order: SortOrder, change: (SortOrder) -> Unit) {
     }
 }
 
+private val nameBreak = Regex("\\s+")
+
 @Composable
 fun PatientAvatar(name: String, large: Boolean = false) {
-    val initials = name.trim().split(Regex("\\s+")).take(2).joinToString("") { it.take(1).uppercase() }
+    val initials = remember(name) {
+        name.trim().split(nameBreak, limit = 3).take(2).joinToString("") { part ->
+            if (part.isEmpty()) "" else part.substring(0, part.offsetByCodePoints(0, 1)).uppercase()
+        }
+    }
     Box(
-        Modifier.size(if (large) 56.dp else 42.dp).clip(CircleShape)
+        Modifier.size(if (large) 56.dp else 42.dp).clearAndSetSemantics {}.clip(CircleShape)
             .background(if (large) colors.primary else colors.secondaryContainer),
         contentAlignment = Alignment.Center,
     ) {

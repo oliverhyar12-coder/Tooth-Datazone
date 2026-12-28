@@ -5,10 +5,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
-import androidx.activity.ComponentActivity
 import androidx.core.view.drawToBitmap
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.datazone.tooth.core.security.CredentialVault
@@ -18,19 +18,27 @@ import com.datazone.tooth.data.repository.LocalDentalRepository
 import com.datazone.tooth.data.repository.SessionGateway
 import com.datazone.tooth.data.repository.PatientSortStore
 import com.datazone.tooth.domain.chart.*
+import com.datazone.tooth.domain.finance.*
+import com.datazone.tooth.data.database.Entry
+import com.datazone.tooth.data.repository.FinanceRepository
 import com.datazone.tooth.domain.Clinic
 import java.time.LocalDate
 import com.datazone.tooth.domain.PatientInfo
 import com.datazone.tooth.domain.Preferences
+import com.datazone.tooth.domain.SortOrder
 import com.datazone.tooth.domain.ThemeMode
 import com.datazone.tooth.presentation.auth.Gate
 import com.datazone.tooth.presentation.auth.SessionViewModel
 import com.datazone.tooth.presentation.auth.Welcome
 import com.datazone.tooth.presentation.navigation.Workspace
+import com.datazone.tooth.presentation.finance.*
+import com.datazone.tooth.data.repository.LocalPatientRepository
 import com.datazone.tooth.presentation.theme.ToothTheme
 import java.io.File
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,7 +50,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LayoutTest {
-    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule val ui = composeHostRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val database = Room.inMemoryDatabaseBuilder(context, ToothDatabase::class.java).build()
     private val gateway = SessionGateway(object : DatabaseFactory {
@@ -67,7 +75,7 @@ class LayoutTest {
 
     private val searchLabel = "Name, ID, phone or email"
 
-    private fun workspace(mode: ThemeMode, more: Boolean = false) {
+    private fun workspace(mode: ThemeMode, more: Boolean = false, documents: Documents = Documents()) {
         val patients = runBlocking {
             val repo = gateway.setup(clinic, "846291").patients
             if (more) {
@@ -80,13 +88,20 @@ class LayoutTest {
                 email = "casey@example.org", allergies = "Sample allergy"))
             repo
         }
-        val session = SessionViewModel(gateway, PatientSortStore(context))
-        val open = Gate.Open(patients, clinic, Preferences(mode), false, LocalDentalRepository(database))
+        // The preferences delegate survives across tests in a Robolectric sandbox.
+        // Each new fictional clinic starts with its own known register order.
+        val sort = PatientSortStore(context)
+        runBlocking { sort.write(SortOrder.NEWEST) }
+        val session = SessionViewModel(gateway, sort)
+        val open = Gate.Open(patients, clinic, Preferences(mode), false, LocalDentalRepository(database),
+            com.datazone.tooth.data.repository.FinanceRepository(database))
         ui.setContent {
-            CompositionLocalProvider(LocalSaveableStateRegistry provides null) {
+            CompositionLocalProvider(LocalSaveableStateRegistry provides null, LocalDocuments provides documents) {
                 ToothTheme(mode) { Workspace(open, session, false, null, false, {}) }
             }
         }
+        awaitText("Today’s appointments")
+        awaitText("Monthly net profit")
         awaitText("Casey Sample")
         ui.onNodeWithText("Welcome, Alex Example").assertIsDisplayed()
         ui.onNodeWithText("Active patients").assertIsDisplayed()
@@ -94,8 +109,32 @@ class LayoutTest {
         ui.onNodeWithText("Archived patients").assertExists()
         if (more) {
             ui.onNodeWithText("3").assertIsDisplayed()
-            ui.onNodeWithText("4").assertIsDisplayed()
-        } else ui.onAllNodesWithText("1").assertCountEquals(2)
+            ui.onAllNodesWithText("4").onFirst().assertIsDisplayed()
+        } else ui.onAllNodesWithText("1").assertCountEquals(3)
+    }
+
+    @Test @Config(qualifiers = "w1680dp-h1050dp-land-mdpi")
+    fun wideTabletUsesTheFullDashboardWorkspace() {
+        workspace(ThemeMode.LIGHT, more = true)
+        val dashboard = ui.onNodeWithTag("clinic-page-content").getUnclippedBoundsInRoot()
+        assertTrue("Dashboard should use the space beside the sidebar", (dashboard.right - dashboard.left) > 1370.dp)
+        snapshot("gold-wide-tablet")
+    }
+
+    @Test @Config(qualifiers = "w320dp-h760dp-port-mdpi")
+    fun smallPhoneShowsTheEntireCalendarWeek() {
+        workspace(ThemeMode.DARK)
+        ui.onNodeWithText("Schedule").performClick()
+        awaitText("New appointment")
+        ui.onNodeWithText("Month").performClick()
+        awaitText("Mo")
+        ui.onNodeWithText("Mo").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Su").assertIsDisplayed()
+        val monday = ui.onNodeWithText("Mo").getUnclippedBoundsInRoot()
+        val sunday = ui.onNodeWithText("Su").getUnclippedBoundsInRoot()
+        val page = ui.onNodeWithTag("clinic-page-content").getUnclippedBoundsInRoot()
+        assertTrue(monday.left >= page.left && sunday.right <= page.right)
+        snapshot("gold-small-phone")
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
@@ -103,14 +142,15 @@ class LayoutTest {
         workspace(ThemeMode.LIGHT, more = true)
         ui.onNodeWithText("Lock clinic").assertIsDisplayed()
         snapshot("tablet")
-        ui.onNodeWithText("Casey Sample").performClick()
+        ui.onNodeWithText("Casey Sample").performScrollTo().performClick()
         awaitText("Overview")
         ui.onNodeWithText(searchLabel).assertIsDisplayed()
+        awaitText("Avery Sample")
         ui.onAllNodesWithText("Casey Sample").assertCountEquals(2)
         ui.onNodeWithText("2025550102").assertIsDisplayed()
         ui.onNodeWithText("Allergies · Sample allergy").assertIsDisplayed()
         snapshot("register")
-        ui.onAllNodesWithText("Planned").assertCountEquals(3)
+        ui.onNodeWithText("Billing").assertExists()
         ui.onNodeWithText("Avery Sample").performClick()
         awaitText("Allergies · Unknown")
         ui.onNodeWithText("Edit").performScrollTo().performClick()
@@ -161,14 +201,52 @@ class LayoutTest {
         ui.onNodeWithText("Test Second").assertDoesNotExist()
     }
 
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun phoneGlassNavigationSupportsSwipesAndTaps() {
+        workspace(ThemeMode.DARK)
+        val bar = ui.onNodeWithTag("glass-navigation")
+        val home = hasText("Home") and isSelectable()
+        val patients = hasText("Patients") and isSelectable()
+        ui.onNode(home).assertIsSelected()
+
+        bar.performTouchInput {
+            swipe(Offset(width * .1f, centerY), Offset(width * .17f, centerY), 350)
+        }
+        ui.onNode(home).assertIsSelected()
+
+        bar.performTouchInput {
+            down(Offset(width * .1f, centerY))
+            moveTo(Offset(width * .3f, centerY), delayMillis = 60)
+        }
+        ui.onNode(home).assertIsSelected()
+        bar.performTouchInput { cancel() }
+        ui.onNode(home).assertIsSelected()
+
+        bar.performTouchInput {
+            swipe(Offset(width * .1f, centerY), Offset(width * .3f, centerY), 400)
+        }
+        ui.onNode(patients).assertIsSelected()
+        awaitText(searchLabel)
+
+        bar.performTouchInput {
+            swipe(Offset(width * .3f, centerY), Offset(width * .1f, centerY), 400)
+        }
+        ui.onNode(home).assertIsSelected()
+        awaitText("Today’s appointments")
+
+        ui.onNode(patients).performClick()
+        ui.onNode(patients).assertIsSelected()
+        awaitText(searchLabel)
+    }
+
     @Test @Config(qualifiers = "w960dp-h640dp-land-mdpi")
     fun compactTabletEditsMedicalHistoryAndNotesInDarkMode() {
         workspace(ThemeMode.DARK)
-        ui.onNodeWithText("Casey Sample").performClick()
+        ui.onNodeWithText("Casey Sample").performScrollTo().performClick()
         awaitText("Overview")
         ui.onNodeWithText(searchLabel).assertIsDisplayed()
         snapshot("register-dark")
-        ui.onNodeWithText("Medical history").performClick()
+        ui.onNodeWithText("Medical history").performScrollTo().performClick()
         awaitText("Additional history")
         ui.onNodeWithText("Edit").performScrollTo().performClick()
         awaitText("Edit medical history")
@@ -221,6 +299,24 @@ class LayoutTest {
         awaitText("Archive is empty")
     }
 
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun archiveRequiresTheExactPatientVersionThatOpenedTheDialog() {
+        workspace(ThemeMode.LIGHT)
+        ui.onNodeWithText("Casey Sample").performScrollTo().performClick()
+        awaitText("Archive")
+        ui.onNodeWithText("Archive").performClick()
+        awaitText("Archive patient?")
+        val patients = LocalPatientRepository(database)
+        runBlocking {
+            val original = patients.find(1).first()!!
+            patients.edit(1, original.info.copy(name = "Updated Sample"))
+        }
+        awaitText("Updated Sample")
+        ui.onAllNodesWithText("Archive").onLast().performClick()
+        awaitText("This record changed. Reopen the patient before making further changes.")
+        assertTrue(runBlocking { patients.find(1).first()!!.archived == false })
+    }
+
     private fun openChart(mode: Dentition, theme: ThemeMode) {
         workspace(theme)
         runBlocking {
@@ -242,10 +338,135 @@ class LayoutTest {
             ))
             dental.save(1, exam, 0, findings)
         }
-        ui.onNodeWithText("Casey Sample").performClick()
+        ui.onNodeWithText("Casey Sample").performScrollTo().performClick()
         awaitText("Open chart")
         ui.onNodeWithText("Open chart").performScrollTo().performClick()
         awaitText("Tooth details")
+    }
+
+    private fun modelShows(text: String) = SemanticsMatcher("Model contains $text") {
+        text in it.config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription]
+    }
+
+    private fun awaitModel(id: Int) {
+        ui.waitUntil(15_000) { ui.onAllNodesWithTag("model-tooth-$id").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun tabletModelPicksVisibleMolarAndSharesDraftSelectionAndHistoryWithChart() {
+        openChart(Dentition.PERMANENT, ThemeMode.LIGHT)
+        ui.onNodeWithText("3D").performClick()
+        awaitModel(16)
+        ui.onNodeWithTag("model-tooth-55").assertDoesNotExist()
+        snapshot("model-tablet")
+        ui.onNodeWithTag("model-tooth-16").performTouchInput { click() }
+        ui.mainClock.advanceTimeBy(600)
+        awaitText("Sample finding")
+        ui.onNodeWithTag("model-tooth-16").assertIsSelected()
+        ui.onNodeWithText("Tooth").performClick()
+        awaitModel(16)
+        ui.onNodeWithTag("model-tooth-11").assertDoesNotExist()
+        ui.onNodeWithTag("dental-model").performTouchInput {
+            swipe(center, center + Offset(70f, -85f), 400)
+        }
+        ui.onNodeWithText("Record tilt or rotation").performClick()
+        awaitText("Tooth position")
+        ui.onNodeWithText("Select a condition").performClick()
+        ui.onNodeWithText("Facial crown tilt").performClick()
+        ui.onNodeWithText("Apply finding").performClick()
+        awaitText("1 unsaved")
+        awaitModel(16)
+        ui.onNodeWithTag("model-tooth-16").assert(modelShows("Observed Facial crown tilt"))
+        snapshot("model-detail")
+        ui.onNodeWithText("2D").performClick()
+        ui.onNodeWithTag("tooth-16").assertIsSelected()
+        ui.onNodeWithContentDescription("Undo").performClick()
+        ui.onNodeWithText("1 unsaved").assertDoesNotExist()
+        ui.onNodeWithText("3D").performClick()
+        awaitModel(16)
+        ui.onNodeWithTag("model-tooth-16").assert(!modelShows("Facial crown tilt"))
+        ui.onNodeWithText("Compare previous").performScrollTo().performClick()
+        awaitText("Chart comparison")
+        ui.onNodeWithTag("dental-model").assertDoesNotExist()
+        ui.onAllNodesWithTag("tooth-16").assertCountEquals(2)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h800dp-port-mdpi")
+    fun phoneModelShowsBothGenerationsAndSavesPrimaryPosition() {
+        openChart(Dentition.MIXED, ThemeMode.DARK)
+        ui.onNodeWithText("3D").performClick()
+        awaitModel(11)
+        ui.onNodeWithText("Primary  ·  20").performClick()
+        awaitModel(55)
+        ui.onNodeWithTag("model-tooth-11").assertDoesNotExist()
+        ui.onNodeWithText("Upper").performClick()
+        awaitModel(55)
+        ui.onNodeWithTag("model-tooth-85").assertDoesNotExist()
+        ui.onNodeWithTag("model-tooth-55").performClick()
+        awaitText("Upper right primary second molar")
+        ui.onNodeWithContentDescription("Zoom in").performClick()
+        ui.onNodeWithText("125%").assertExists()
+        ui.onNodeWithContentDescription("Reset 3D view").performClick()
+        ui.onNodeWithText("100%").assertExists()
+        ui.waitUntil(15_000) { ui.onAllNodesWithTag("model-ready").fetchSemanticsNodes().isNotEmpty() }
+        snapshot("model-phone")
+        ui.onNodeWithText("Record tilt or rotation").performScrollTo().performClick()
+        awaitText("Tooth position")
+        ui.onNodeWithText("Select a condition").performClick()
+        ui.onNodeWithText("Mesial crown tilt").performClick()
+        ui.onNodeWithText("Apply finding").performClick()
+        awaitText("1 unsaved")
+        ui.onNodeWithText("Save").performClick()
+        ui.onNodeWithText("Save changes").assertIsDisplayed().performClick()
+        awaitText("Saved")
+        awaitModel(55)
+        ui.onNodeWithTag("model-tooth-55").assert(modelShows("Mesial crown tilt"))
+        ui.onNodeWithText("Both").performScrollTo().performClick()
+        awaitModel(85)
+        ui.onNodeWithText("Multi-select").performClick()
+        ui.onNodeWithText("Permanent  ·  32").performClick()
+        awaitModel(31)
+        ui.onNodeWithTag("model-tooth-31").performClick()
+        awaitText("Add to 2 teeth")
+        ui.onNodeWithText("2D").performClick()
+        ui.onNodeWithTag("tooth-55").assertIsSelected()
+        ui.onNodeWithTag("tooth-31").assertIsSelected()
+    }
+
+    @Test @Config(qualifiers = "w320dp-h720dp-port-mdpi")
+    fun narrowPhoneKeepsBothChartToolbarsReachable() {
+        openChart(Dentition.MIXED, ThemeMode.LIGHT)
+        fun checkZoomTools(reset: String) {
+            for (label in listOf("Zoom out", "Zoom in", reset)) {
+                // Material icons are 40 dp visually. Check the actual pointer target on both axes.
+                ui.onNodeWithContentDescription(label).performScrollTo().assertIsDisplayed()
+                    .assertTouchWidthIsEqualTo(48.dp).assertTouchHeightIsEqualTo(48.dp)
+            }
+            ui.onNodeWithContentDescription("Zoom in").performClick()
+            ui.onNodeWithText("125%").assertIsDisplayed()
+            ui.onNodeWithContentDescription(reset).performClick()
+            ui.onNodeWithText("100%").assertIsDisplayed()
+        }
+        ui.onNodeWithText("Review alerts", substring = true).performClick()
+        ui.onNodeWithText("Alerts and allergies").assertIsDisplayed()
+        ui.onNodeWithText("Allergies · Sample allergy").assertIsDisplayed()
+        ui.onNodeWithText("Close").performClick()
+        checkZoomTools("Fit chart")
+        ui.onNodeWithText("3D").performScrollTo().performClick()
+        awaitModel(11)
+        checkZoomTools("Reset 3D view")
+        ui.onNodeWithText("Legend").performScrollTo().assertIsDisplayed()
+        snapshot("chart-narrow")
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h420dp-land-mdpi")
+    fun shallowTabletWindowCanScrollBetweenModelAndDetails() {
+        openChart(Dentition.PERMANENT, ThemeMode.LIGHT)
+        ui.onNodeWithText("3D").performScrollTo().performClick()
+        awaitModel(16)
+        ui.onNodeWithTag("dental-model").assertHeightIsAtLeast(200.dp)
+        ui.onNodeWithText("Tooth details").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithContentDescription("Reset 3D view").performScrollTo().assertIsDisplayed()
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
@@ -295,7 +516,7 @@ class LayoutTest {
     @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
     fun phoneCreatesPrimaryExamAndSavesSurfaceFinding() {
         workspace(ThemeMode.LIGHT)
-        ui.onNodeWithText("Casey Sample").performClick()
+        ui.onNodeWithText("Casey Sample").performScrollTo().performClick()
         awaitText("New exam")
         ui.onNodeWithText("New exam").performScrollTo().performClick()
         awaitText("New examination")
@@ -376,5 +597,284 @@ class LayoutTest {
         snapshot("setup")
         ui.onNodeWithText("Create clinic").performScrollTo().performClick()
         ui.onNodeWithText("Use 6 to 12 digits.").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun patientInvoicePaymentUpdatesFinancialReports() {
+        workspace(ThemeMode.LIGHT)
+        ui.onNodeWithText("Casey Sample").performScrollTo().performClick()
+        awaitText("New invoice")
+        ui.onNodeWithText("New invoice").performScrollTo().performClick()
+        awaitText("Treatment cost (USD)")
+        ui.onNodeWithText("Treatment cost (USD)").performTextInput("120.20")
+        ui.onNodeWithText("Paid now (USD, optional)").performTextInput("30.10")
+        ui.onNodeWithText("Save").performClick()
+        awaitText("$90.10 due")
+        ui.mainClock.advanceTimeBy(5_000) // Allow the save confirmation to leave the hit area.
+        ui.onNodeWithText("$90.10 due").performScrollTo()
+        ui.onNodeWithText("Record payment").assertIsDisplayed().performClick()
+        awaitText("Choose invoice")
+        ui.onNodeWithText("Choose invoice").performClick()
+        ui.onAllNodesWithText("#1 · Dental consultation · $90.10 due").onLast().performClick()
+        ui.onNodeWithText("Pay full balance").performScrollTo().performClick()
+        ui.onNodeWithText("Save").performClick()
+        awaitText("Invoice #1 · Paid")
+        ui.onNodeWithText("Invoice #1 · Paid").performScrollTo()
+        ui.mainClock.advanceTimeBy(5_000)
+        snapshot("billing")
+        ui.onNodeWithText("Finance").performClick()
+        awaitText("Search transactions")
+        awaitText("Income #3")
+        ui.onNodeWithText("Reports").performClick()
+        awaitText("Net  $120.20")
+        ui.onNodeWithText("Export PDF").performScrollTo().assertIsDisplayed()
+        snapshot("reports")
+        ui.onNodeWithText("Dashboard").performClick()
+        awaitText("Net  $120.20")
+        ui.onNodeWithText("Pending payments").assertExists()
+    }
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun changingPatientNeverTransfersAVisitReason() {
+        workspace(ThemeMode.DARK, more = true)
+        ui.onNodeWithText("Schedule").performClick()
+        awaitText("New appointment")
+        ui.onNodeWithText("New appointment").performClick()
+        val first = "Casey Sample  ·  TD-000004"
+        awaitText(first)
+        ui.onNodeWithText(first).performClick()
+        ui.onNodeWithText("Reason").performScrollTo().performTextInput("First patient only")
+        ui.onNodeWithText("Change").performScrollTo().performClick()
+        ui.onNodeWithText("Change patient?").assertExists()
+        ui.onNodeWithText("Clear details").performClick()
+        val next = "Avery Sample  ·  TD-000003"
+        awaitText(next)
+        ui.onNodeWithText(next).performScrollTo().performClick()
+        ui.onNodeWithText("First patient only").assertDoesNotExist()
+        ui.onNodeWithText("Reason").performScrollTo().performTextInput("Second visit")
+        ui.onNodeWithText("Save").performClick()
+        awaitText("Second visit")
+        runBlocking {
+            val repo = FinanceRepository(database)
+            assertTrue(repo.visits(4).first().isEmpty())
+            assertTrue(repo.visits(3).first().single().visit.reason == "Second visit")
+        }
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun changingPatientClearsInvoiceDraftAndCancellingKeepsIt() {
+        workspace(ThemeMode.LIGHT, more = true)
+        ui.onNodeWithText("Finance").performClick()
+        awaitText("Search transactions")
+        ui.onAllNodesWithText("Invoice").onFirst().performClick()
+        val first = "Casey Sample  ·  TD-000004"
+        awaitText(first)
+        ui.onNodeWithText(first).performClick()
+        ui.onNodeWithText("Treatment cost (USD)").performScrollTo().performTextInput("82.75")
+        ui.onNodeWithText("Description").performScrollTo().performTextInput("First invoice draft")
+        ui.onNodeWithText("Change").performScrollTo().performClick()
+        ui.onNodeWithText("Clear billing details?").assertExists()
+        ui.onAllNodesWithText("Cancel").onLast().performClick()
+        ui.onNodeWithText("First invoice draft").assertExists()
+        ui.onNodeWithText("Change").performScrollTo().performClick()
+        ui.onNodeWithText("Clear details").performClick()
+        val next = "Avery Sample  ·  TD-000003"
+        awaitText(next)
+        ui.onNodeWithText(next).performScrollTo().performClick()
+        ui.onNodeWithText("82.75").assertDoesNotExist()
+        ui.onNodeWithText("First invoice draft").assertDoesNotExist()
+        ui.onNodeWithText("Treatment cost (USD)").performScrollTo().performTextInput("15.50")
+        ui.onNodeWithText("Save").performClick()
+        awaitText("Invoice #1 · Unpaid")
+        runBlocking {
+            val repo = FinanceRepository(database)
+            assertTrue(repo.invoices(4, Tender.USD).first().isEmpty())
+            val saved = repo.invoices(3, Tender.USD).first().single().entry
+            assertTrue(saved.amount == 1550L && saved.description.isEmpty())
+        }
+    }
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun phoneRecordsExpenseSearchesAndBooksVisit() {
+        workspace(ThemeMode.DARK)
+        ui.onNodeWithText("Finance").performClick()
+        awaitText("Search transactions")
+        ui.onAllNodesWithText("Expense").onFirst().performClick()
+        awaitText("Record expense")
+        ui.onNodeWithText("Supplier (optional)").performTextInput("Supply Example")
+        ui.onNodeWithText("Amount (USD)").performScrollTo().performTextInput("17.96")
+        ui.onNodeWithText("Save").performClick()
+        awaitText("Expense #1")
+        ui.onNodeWithText("Search transactions").performTextInput("supply")
+        awaitText("Expense #1")
+        ui.onNodeWithText("Expense #1").performScrollTo().assertIsDisplayed()
+        ui.mainClock.advanceTimeBy(5_000)
+        snapshot("finance-phone")
+        ui.onNodeWithText("Schedule").performClick()
+        awaitText("New appointment")
+        ui.onNodeWithText("New appointment").performClick()
+        awaitText("Casey Sample  ·  TD-000001")
+        ui.onNodeWithText("Casey Sample  ·  TD-000001").performClick()
+        ui.onNodeWithText("Reason").performScrollTo().performTextInput("Routine check")
+        ui.onNodeWithText("Save").performClick()
+        awaitText("Routine check")
+        ui.onAllNodesWithText("Routine check").onFirst().performScrollTo().assertIsDisplayed()
+        ui.mainClock.advanceTimeBy(5_000)
+        snapshot("schedule-phone")
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun chartAndReportsFollowTransactionsAndCurrency() {
+        val repo = FinanceRepository(database)
+        val day = LocalDate.now()
+        runBlocking {
+            repeat(5) { n ->
+                val date = day.withDayOfMonth(1).plusDays(n * 4L).coerceAtMost(day).toString()
+                repo.save(Entry(kind = EntryKind.INCOME, amount = (n + 1) * 15000L, currency = Tender.USD,
+                    date = date, category = services[n]))
+                repo.save(Entry(kind = EntryKind.EXPENSE, amount = (6 - n) * 2500L, currency = Tender.USD,
+                    date = date, category = expenses[n]))
+            }
+        }
+        workspace(ThemeMode.LIGHT)
+        awaitText("Net  $1,750.00")
+        ui.onNodeWithContentDescription("Next chart interval").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Previous chart interval").assertIsEnabled().performClick()
+        awaitText("Full period")
+        awaitText("Net  $1,750.00")
+        snapshot("clinic-dashboard")
+        ui.onNodeWithText("LBP").performClick()
+        ui.waitForIdle()
+        ui.waitUntil(10000) { runBlocking { repo.currency.first() } == Tender.LBP }
+        awaitText("No cash flow yet")
+        ui.onNodeWithText("Net  $1,750.00").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun chartPlanMovesToProcedureAndPatientTimeline() {
+        openChart(Dentition.MIXED, ThemeMode.LIGHT)
+        ui.onNodeWithTag("tooth-55").performClick()
+        awaitText("Plan treatment")
+        ui.onNodeWithText("Plan treatment").performScrollTo().performClick()
+        awaitText("Save plan")
+        ui.onNodeWithText("Plan notes").performScrollTo().performTextInput("Sample restoration")
+        ui.onNodeWithText("Save plan").performClick()
+        fun awaitDialogClosed(title: String) {
+            ui.waitUntil(15_000) { ui.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty() }
+        }
+        awaitDialogClosed("Plan treatment · FDI 55")
+        awaitText("Start")
+        ui.onNodeWithText("Start").performScrollTo().performClick()
+        awaitText("Ongoing · FDI 55")
+        ui.onNodeWithText("Confirm").performClick()
+        // Both planned and ongoing steps allow completion. Wait for Room's updated
+        // row and the confirmation dialog to close before acting on the next step.
+        awaitDialogClosed("Ongoing · FDI 55")
+        ui.waitUntil(15_000) {
+            ui.onAllNodesWithText("Ongoing · ", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                ui.onAllNodesWithText("Start").fetchSemanticsNodes().isEmpty()
+        }
+        ui.onNodeWithText("Complete").performScrollTo().assertIsDisplayed()
+        snapshot("active-treatment")
+        ui.onNodeWithText("Complete").performClick()
+        awaitText("Completed · FDI 55")
+        ui.onNodeWithText("Confirm").performClick()
+        awaitDialogClosed("Completed · FDI 55")
+        awaitText("Completed procedure")
+        ui.onNodeWithContentDescription("Back to patient").performClick()
+        awaitText("Treatment timeline")
+        ui.onNodeWithText("Treatment timeline").performScrollTo().performClick()
+        awaitText("Sample restoration")
+        ui.onAllNodesWithText("Sample restoration").onFirst().performScrollTo().assertIsDisplayed()
+        snapshot("timeline")
+    }
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun filterPatientsAndNavigateCalendarViews() {
+        workspace(ThemeMode.DARK, more = true)
+        ui.onNodeWithText("Patients").performClick()
+        awaitText("Advanced filters")
+        ui.onNodeWithText("Advanced filters").performClick()
+        ui.onNodeWithText("Allergy field recorded").performClick()
+        ui.onNodeWithText("Apply filters").performClick()
+        awaitText("Filters  ·  1")
+        awaitText("Casey Sample")
+        ui.onNodeWithText("Avery Sample").assertDoesNotExist()
+        ui.onNodeWithText("Schedule").performClick()
+        awaitText("Week")
+        ui.onNodeWithText("Week").performClick()
+        awaitText("Mo")
+        ui.onNodeWithContentDescription("Next week").performClick()
+        awaitText("Go to today")
+        ui.onNodeWithText("Month").performClick()
+        awaitText("Mo")
+        ui.onNodeWithText("Go to today").performClick()
+        awaitText("Mo")
+        snapshot("calendar-phone")
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun dashboardShowsRealCareActivity() {
+        openChart(Dentition.PERMANENT, ThemeMode.LIGHT)
+        val exam = runBlocking { LocalDentalRepository(database).exams(1).first().first() }
+        runBlocking {
+            FinanceRepository(database).care.plan(1, exam.id, 36, Condition.CROWN, emptySet(), "Sample")
+        }
+        ui.onNodeWithContentDescription("Back to patient").performClick()
+        awaitText("Patient profile")
+        ui.onNodeWithText("Dashboard").performClick()
+        awaitText("Most common treatments")
+        awaitText("0 of 1")
+        ui.onNodeWithText("Filling").performScrollTo().assertIsDisplayed()
+        snapshot("clinical-activity")
+    }
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun phonePagesAndResetsWhenSearchChanges() {
+        workspace(ThemeMode.DARK)
+        val patients = LocalPatientRepository(database)
+        runBlocking {
+            repeat(54) {
+                patients.add(PatientInfo("Synthetic $it", "1990-01-01", phone = "20255502" + it.toString().padStart(2, '0')))
+            }
+        }
+        ui.onNodeWithText("Patients").performClick()
+        // The header appears before Room emits results. Wait for the register itself to
+        // contain a row, since the outgoing dashboard can show the same recent patient.
+        fun openSecondPage() {
+            val populated = hasScrollToIndexAction() and hasAnyDescendant(hasText(searchLabel)) and
+                hasAnyDescendant(hasText("Synthetic 53"))
+            ui.waitUntil(15_000) { ui.onAllNodes(populated).fetchSemanticsNodes().size == 1 }
+            ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Next patients"))
+            ui.onNodeWithText("Next patients").performClick()
+            awaitText("Previous patients")
+            awaitText("Synthetic 3")
+        }
+        openSecondPage()
+        ui.onNodeWithText("Previous patients").performClick()
+        openSecondPage()
+        // The newest patient's ID is before the current cursor. Searching must reset it.
+        ui.onNodeWithText(searchLabel).performTextInput("TD-000055")
+        awaitText("Synthetic 53")
+        ui.onNodeWithText("Previous patients").assertDoesNotExist()
+        ui.onNodeWithText("Synthetic 3").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h700dp-land-mdpi")
+    fun tabletRecoveryControlsAndProtectedExport() {
+        val documents = Documents()
+        workspace(ThemeMode.LIGHT, documents = documents)
+        ui.onNodeWithText("Settings").performClick()
+        awaitText("Verify backup")
+        ui.onNodeWithText("Verify backup").performScrollTo().assertIsDisplayed()
+        snapshot("recovery-tablet")
+        ui.onNodeWithText("Backup history").performScrollTo().assertIsDisplayed()
+        ui.runOnIdle { documents.pending = Transfer(Operation.INVOICE, id = 1, revision = 1) to android.net.Uri.EMPTY }
+        awaitText("Export passphrase")
+        ui.onNodeWithText("Confirm").performClick()
+        ui.onNodeWithText("Use a matching passphrase", substring = true).assertExists()
+        snapshot("export-tablet")
+        ui.onNodeWithText("Cancel").performClick()
+        ui.onNodeWithText("Export passphrase").assertDoesNotExist()
     }
 }

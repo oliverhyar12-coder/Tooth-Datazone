@@ -1,0 +1,261 @@
+package com.datazone.tooth
+
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import androidx.room.withTransaction
+import androidx.test.core.app.ApplicationProvider
+import com.datazone.tooth.data.database.Entry
+import com.datazone.tooth.data.database.ToothDatabase
+import com.datazone.tooth.data.database.Visit
+import com.datazone.tooth.data.repository.*
+import com.datazone.tooth.domain.*
+import com.datazone.tooth.domain.chart.*
+import com.datazone.tooth.domain.finance.*
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.LocalDate
+import java.util.UUID
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class CareTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private fun database() = Room.inMemoryDatabaseBuilder(context, ToothDatabase::class.java).build()
+    private val db = database()
+    private val patients = LocalPatientRepository(db)
+    private val dental = LocalDentalRepository(db)
+    private val ledger = FinanceRepository(db)
+    private val care = ledger.care
+    private val day = LocalDate.now()
+    private val info = PatientInfo("Taylor Sample", day.minusYears(10).toString(), Gender.FEMALE,
+        phone = "2025550119", alerts = "Synthetic alert", dentalHistory = "Sample prior care", allergies = "Sample allergy")
+    private var exam = 0L
+
+    @Before fun init() = runBlocking {
+        LocalClinicRepository(db).initialize(Clinic("Test Clinic", "Test Dentist", "2025550100", "Example Road"))
+        patients.add(info)
+        patients.add(PatientInfo("Casey Example", "1991-01-14", phone = "2025550121"))
+        exam = dental.create(1, day, Dentition.MIXED, "Example")
+    }
+
+    @After fun close() = db.close()
+
+    @Test fun completeOnceAndInvoiceExactlyOnce() = runBlocking {
+        val first = care.plan(1, exam, 55, Condition.FILLING, setOf(Face.O), "Sample")
+        care.plan(1, exam, 55, Condition.CROWN, emptySet(), "")
+        val start = care.advance(1, first, Stage.ONGOING, "")
+        assertTrue(runCatching { care.advance(1, first, Stage.ONGOING, "") }.isFailure)
+        val target = dental.exams(1).first().single()
+        assertTrue(runCatching { care.advance(2, start, Stage.COMPLETED, "", target) }.isFailure)
+        care.advance(1, start, Stage.COMPLETED, "Finished", target)
+        assertTrue(runCatching { care.advance(1, start, Stage.COMPLETED, "", target) }.isFailure)
+        val completed = ledger.procedures(1).single()
+        assertEquals(55, completed.fdi)
+        assertEquals(setOf(Face.O), dental.revisions(1, exam).first().single().finding!!.faces)
+        assertEquals(1, care.pending(1).first().size)
+        val stats = care.trends(day).first()
+        assertEquals(1L, stats.completed)
+        assertEquals(2L, stats.tracked)
+        assertEquals(2L, stats.months.last().second)
+        assertEquals("Filling" to 1L, stats.procedures.single())
+        assertEquals(4, care.timeline(1, 50).first().size)
+        assertTrue(care.timeline(2, 50).first().isEmpty())
+        val charge = Entry(kind = EntryKind.CHARGE, currency = Tender.USD, amount = 12020, date = day.toString(),
+            category = "Filling", procedureId = completed.changeId, patientId = 1)
+        ledger.save(charge, 3010)
+        assertTrue(runCatching { ledger.save(charge) }.isFailure)
+        assertEquals(9010L, ledger.debts(Tender.USD).first().single().due)
+        assertEquals(3010L, ledger.statement(Tender.USD, Period.MONTH.range(day)).report.totals.income)
+    }
+
+    @Test fun sameDayPlanCannotBeCompletedInAnEarlierExam() = runBlocking {
+        val earlier = dental.exams(1).first().single()
+        val later = dental.create(1, day, Dentition.MIXED, "Follow-up")
+        val plan = care.plan(1, later, 55, Condition.CROWN, emptySet(), "")
+        assertTrue(runCatching { care.advance(1, plan, Stage.COMPLETED, "", earlier) }.isFailure)
+        assertEquals(plan, care.pending(1).first().single().step.id)
+        assertTrue(dental.revisions(1, earlier.id).first().isEmpty())
+        assertTrue(ledger.procedures(1).isEmpty())
+        val origin = dental.exams(1).first().single { it.id == later }
+        care.advance(1, plan, Stage.COMPLETED, "", origin)
+        assertTrue(care.pending(1).first().isEmpty())
+        assertEquals(55, ledger.procedures(1).single().fdi)
+    }
+
+    @Test fun invalidPlanOrIncompatibleCompletionRollsBack() = runBlocking {
+        assertTrue(runCatching { care.plan(2, exam, 55, Condition.CROWN, emptySet(), "") }.isFailure)
+        assertTrue(runCatching { care.plan(1, exam, 55, Condition.FILLING, setOf(Face.I), "") }.isFailure)
+        assertTrue(runCatching { care.plan(1, exam, 59, Condition.CROWN, emptySet(), "") }.isFailure)
+        val step = care.plan(1, exam, 55, Condition.FILLING, setOf(Face.O), "")
+        dental.save(1, exam, 0, listOf(Change(55, Finding(Condition.MISSING))))
+        val target = dental.exams(1).first().single()
+        assertTrue(runCatching { care.advance(1, step, Stage.COMPLETED, "", target) }.isFailure)
+        assertEquals(step, care.pending(1).first().single().step.id)
+        assertEquals(1, dental.exams(1).first().single().count)
+        assertTrue(runCatching { care.advance(1, step, Stage.CANCELLED, "") }.isFailure)
+        care.advance(1, step, Stage.CANCELLED, "Patient decision")
+        assertEquals(0L, care.trends(day).first().tracked)
+    }
+
+    @Test fun filtersAuditAndArchive() = runBlocking {
+        val query = PatientQuery(filters = RegisterFilters(Gender.FEMALE, true, true, true, true, true))
+        assertTrue(patients.patients(query).first().isEmpty())
+        val plan = care.plan(1, exam, 11, Condition.CROWN, emptySet(), "")
+        assertEquals(1L, patients.patients(query).first().single().id)
+        patients.edit(1, info.copy(notes = "Example change", alerts = "Updated alert"))
+        assertTrue(care.events(1, 3).first().first().detail.contains("Synthetic alert"))
+        patients.setArchived(1, true)
+        assertTrue(patients.patients(query).first().isEmpty())
+        assertEquals(1L, patients.patients(query.copy(archived = true)).first().single().id)
+        assertTrue(runCatching { care.advance(1, plan, Stage.ONGOING, "") }.isFailure)
+        patients.setArchived(1, false)
+        assertEquals("Restored", care.events(1, 1).first().single().action)
+        assertTrue(info.copy(alerts = "a".repeat(501)).errors().containsKey(Field.ALERTS))
+    }
+
+    @Test fun appointmentsCheckEndPointsEditsAndStatus() = runBlocking {
+        val visit = Visit(patientId = 1, date = day.toString(), start = 480, duration = 30, reason = "Review")
+        ledger.book(visit)
+        ledger.book(visit.copy(patientId = 2, start = 510))
+        val prior = ledger.visits(1).first().single().visit
+        assertTrue(runCatching { ledger.book(prior.copy(start = 501)) }.isFailure)
+        assertEquals(2, care.calendar(CalendarMode.WEEK.range(day)).first().size)
+        assertEquals(2, care.calendar(CalendarMode.MONTH.range(day)).first().size)
+        assertEquals(2, care.reminders(day).first().size)
+        ledger.book(prior.copy(status = VisitStatus.CANCELLED))
+        assertEquals(1, care.reminders(day).first().size)
+        assertTrue(runCatching { ledger.book(prior.copy(duration = 10)) }.isFailure)
+        assertTrue(care.events(1, 3).first().first().action.contains("Cancelled"))
+    }
+
+    @Test fun laterExamCompletionRestoresAndForeignCompletionIsRejected() = runBlocking {
+        val plan = care.plan(1, exam, 11, Condition.CROWN, emptySet(), "")
+        val later = dental.create(1, day, Dentition.PERMANENT, "Follow-up")
+        val followUp = dental.exams(1).first().single { it.id == later }
+        val completed = care.advance(1, plan, Stage.COMPLETED, "Recorded on follow-up", followUp)
+        val phrase = UUID.randomUUID().toString()
+        val archive = ByteArrayOutputStream()
+        ledger.backup.export(phrase, archive)
+        database().useDatabase { copy ->
+            val restored = FinanceRepository(copy)
+            restored.backup.restore(phrase, archive.toByteArray().inputStream())
+            assertEquals(1L, restored.care.trends(day).first().completed)
+            assertEquals(11, restored.procedures(1).single().fdi)
+        }
+
+        // Simulate a structurally valid but incorrectly linked legacy import.
+        val unrelated = dental.create(2, day, Dentition.PERMANENT, "")
+        dental.save(2, unrelated, 0, listOf(Change(11, Finding(Condition.CROWN, emptySet(), RecordType.COMPLETED))))
+        val other = ledger.procedures(2).single().changeId
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            db.openHelper.writableDatabase.execSQL("UPDATE treatment_steps SET performedId=? WHERE id=?", arrayOf(other, completed))
+        }
+        archive.reset()
+        ledger.backup.export(phrase, archive)
+        database().useDatabase { copy ->
+            val restored = FinanceRepository(copy)
+            assertTrue(runCatching { restored.backup.restore(phrase, archive.toByteArray().inputStream()) }.isFailure)
+            assertEquals(0L, copy.patients().count().first())
+        }
+    }
+
+    @Test fun legacyEncryptedBackupKeepsChartAndFinancialRecords() = runBlocking {
+        val phrase = UUID.randomUUID().toString()
+        val output = ByteArrayOutputStream()
+        ledger.book(Visit(patientId = 1, date = day.toString(), start = 630, duration = 30, reason = "Review"))
+        ledger.save(Entry(kind = EntryKind.CHARGE, currency = Tender.USD, amount = 6500, date = day.toString(),
+            category = "Filling", patientId = 1), 2500)
+        VersionFourWriter(db).export(phrase, output)
+        database().useDatabase { copy ->
+            val restored = FinanceRepository(copy)
+            restored.backup.restore(phrase, output.toByteArray().inputStream())
+            assertEquals(info.copy(alerts = "", dentalHistory = ""), LocalPatientRepository(copy).find(1).first()!!.info)
+            assertEquals(exam, LocalDentalRepository(copy).exams(1).first().single().id)
+            assertEquals(4000L, restored.debts(Tender.USD).first().single().due)
+            assertEquals(630, restored.visits(1).first().single().visit.start)
+            assertTrue(restored.care.events(1, 10).first().isEmpty())
+        }
+    }
+
+    @Test fun positionFindingsSurviveBackupAndCorrectionsWithoutLeakingAcrossPatients() = runBlocking {
+        val phrase = UUID.randomUUID().toString()
+        val output = ByteArrayOutputStream()
+        ledger.backup.export(phrase, output)
+        assertEquals("TDZ5", String(output.toByteArray(), 0, 4, Charsets.US_ASCII))
+        dental.save(1, exam, 0, listOf(Change(21, Finding(Condition.MESIAL_OUT))))
+        val original = dental.revisions(1, exam).first().single()
+        val correction = Change(21, Finding(Condition.DISTAL_OUT), ChangeKind.CORRECT, original.id, "Wrong edge")
+        dental.save(1, exam, original.id, listOf(correction, Change(55, Finding(Condition.INNER_TILT))))
+        val other = dental.create(2, day, Dentition.MIXED, "")
+        output.reset()
+        ledger.backup.export(phrase, output)
+        val bytes = output.toByteArray()
+        assertEquals("TDZ6", String(bytes, 0, 4, Charsets.US_ASCII))
+        assertEquals(2L, ledger.backup.verify(phrase, bytes.inputStream()).patients)
+        database().useDatabase { copy ->
+            FinanceRepository(copy).backup.restore(phrase, bytes.inputStream())
+            val restored = LocalDentalRepository(copy)
+            val records = restored.revisions(1, exam).first()
+            assertEquals(original, records.first())
+            assertEquals(listOf(Condition.DISTAL_OUT, Condition.INNER_TILT), records.active().map { it.finding!!.condition })
+            assertTrue(restored.revisions(2, exam).first().isEmpty())
+            assertTrue(restored.revisions(2, other).first().isEmpty())
+        }
+        bytes[3] = '5'.code.toByte()
+        assertTrue(runCatching { ledger.backup.verify(phrase, bytes.inputStream()) }.isFailure)
+    }
+
+    @Test fun fullSizeDocumentReadsAllPartsAndDetectsAMissingMiddlePart() = runBlocking {
+        val pdf = ByteArray(CareRepository.MAX_FILE_BYTES) { (it % 241).toByte() }
+        "%PDF-1.5".toByteArray().copyInto(pdf)
+        val id = care.attach(1, "Synthetic PDF", "application/pdf", pdf)
+        assertArrayEquals(pdf, care.read(1, id))
+        db.withTransaction {
+            db.openHelper.writableDatabase.execSQL(
+                "DELETE FROM clinical_file_parts WHERE fileId=? AND position=2", arrayOf(id))
+        }
+        assertTrue(runCatching { care.read(1, id) }.isFailure)
+        assertTrue(runCatching { care.read(2, id) }.isFailure)
+    }
+
+    @Test fun attachmentAndTreatmentSurviveEncryptedRotation() = runBlocking {
+        val pdf = "%PDF-1.7\n".toByteArray() + ByteArray(610000) { it.toByte() }
+        val id = care.attach(1, "Example document", "application/pdf", pdf)
+        assertTrue(runCatching { care.read(2, id) }.isFailure)
+        care.archive(1, id, true)
+        assertTrue(runCatching { care.read(1, id) }.isFailure)
+        care.archive(1, id, false)
+        val step = care.plan(1, exam, 55, Condition.SEALANT, setOf(Face.O), "Example")
+        val folder = File(context.noBackupFilesDir, UUID.randomUUID().toString())
+        val backups = BackupSchedule(folder, TestDeviceKeys())
+        val phrase = UUID.randomUUID().toString()
+        val created = backups.enable(ledger.backup, 1, phrase).snapshots.single()
+        assertEquals(listOf(created), backups.checkDue(ledger.backup, created + 1).snapshots)
+        care.advance(1, step, Stage.ONGOING, "Next")
+        val copies = backups.checkDue(ledger.backup, created + 86_400_001L).snapshots
+        assertEquals(2, copies.size)
+        assertEquals(0, backups.disable().days)
+        val out = ByteArrayOutputStream()
+        backups.copy(copies.first(), out)
+        assertFalse(out.toByteArray().decodeToString().contains("Taylor Sample"))
+        database().useDatabase { copy ->
+            val restore = FinanceRepository(copy)
+            val bad = out.toByteArray().also { it[100] = (it[100].toInt() xor 1).toByte() }
+            assertTrue(runCatching { restore.backup.restore(phrase, bad.inputStream()) }.isFailure)
+            assertEquals(0L, copy.patients().count().first())
+            restore.backup.restore(phrase, out.toByteArray().inputStream())
+            assertArrayEquals(pdf, restore.care.read(1, id))
+            assertEquals(Stage.ONGOING, restore.care.pending(1).first().single().step.stage)
+            assertEquals(info, LocalPatientRepository(copy).find(1).first()!!.info)
+            assertEquals(4, restore.care.events(1, 10).first().size)
+        }
+    }
+}

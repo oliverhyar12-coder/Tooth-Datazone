@@ -16,6 +16,7 @@ import com.datazone.tooth.core.util.displayDate
 import com.datazone.tooth.core.util.displayTimestamp
 import com.datazone.tooth.domain.*
 import com.datazone.tooth.domain.chart.Exam
+import com.datazone.tooth.presentation.finance.PatientFinance
 import com.datazone.tooth.presentation.components.*
 
 enum class ProfileSection(val label: String) {
@@ -32,14 +33,14 @@ fun PatientRecord(
     val error by vm.error.collectAsStateWithLifecycle()
     val today by vm.today.collectAsStateWithLifecycle()
     var section by rememberSaveable(id) { mutableStateOf(ProfileSection.OVERVIEW) }
-    var confirm by remember(id) { mutableStateOf(false) }
+    var confirm by remember(id) { mutableStateOf<Patient?>(null) }
     when (val result = record) {
         Load.Reading -> Loading()
         Load.Failed -> ReadError(vm::retry)
         is Load.Ready -> {
             val patient = result.value
             if (patient == null) {
-                EmptyPanel("Record unavailable", "Select another patient or refresh the register.")
+                EmptyState("Record unavailable", "Select another patient or refresh the register.")
                 return
             }
             val action = if (patient.archived) "Restore" else "Archive"
@@ -57,7 +58,7 @@ fun PatientRecord(
                             Text("Patients")
                         }
                     } else Text("Patient profile", style = type.titleMedium, color = colors.onSurfaceVariant)
-                    TextButton({ confirm = true }, enabled = !saving) {
+                    TextButton({ confirm = patient }, enabled = !saving) {
                         Glyph(if (patient.archived) R.drawable.ic_archive_restore else R.drawable.ic_archive, 18.dp)
                         Spacer(Modifier.width(8.dp))
                         Text(action)
@@ -95,6 +96,7 @@ fun PatientRecord(
                                 }
                             }
                     }
+                    if (info.alerts.isNotBlank()) AlertBanner(info.alerts)
                     if (section != ProfileSection.MEDICAL) {
                         val known = info.allergies.isNotBlank()
                         Surface(
@@ -158,21 +160,25 @@ fun PatientRecord(
                         }
                     }
                 }
-                if (section == ProfileSection.OVERVIEW) PlannedSections()
+                if (section == ProfileSection.OVERVIEW) {
+                    TreatmentTimeline(patient) { chart(id, it) }
+                    PatientFinance(patient)
+                }
+                if (section == ProfileSection.NOTES) Attachments(patient)
+                RecordHistory(patient)
             }
-            if (confirm) AlertDialog(
-                onDismissRequest = { confirm = false },
-                title = { Text("$action patient?") },
-                text = {
-                    Text(info.name + " (" + patientNumber(id) + ") " + if (patient.archived)
+            // Keep the exact version the dentist chose, even if Room emits a fresh profile.
+            confirm?.let { captured ->
+                val verb = if (captured.archived) "Restore" else "Archive"
+                GlassDialog("$verb patient?", { confirm = null }, verb, busy = saving, confirm = {
+                    confirm = null
+                    vm.archive(captured)
+                }) {
+                    Text(captured.info.name + " (" + patientNumber(captured.id) + ") " + if (captured.archived)
                         "will return to the active register." else
                         "will move to the archive. All details and notes will be kept.")
-                },
-                confirmButton = {
-                    TextButton({ confirm = false; vm.archive(patient) }, enabled = !saving) { Text(action) }
-                },
-                dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } },
-            )
+                }
+            }
         }
     }
 }
@@ -200,26 +206,8 @@ private fun MedicalDetails(info: PatientInfo) {
     LabeledValue("Chronic diseases", info.chronicDiseases.ifBlank { "Unknown" }, R.drawable.ic_heart_pulse)
     LabeledValue("Current medications", info.medications.ifBlank { "Unknown" }, R.drawable.ic_pill)
     LabeledValue("Previous surgeries", info.surgeries.ifBlank { "Unknown" }, R.drawable.ic_cross)
+    LabeledValue("Dental history", info.dentalHistory.ifBlank { "Unknown" }, R.drawable.ic_history)
     LabeledValue("Additional history", info.medicalHistory.ifBlank { "Unknown" }, R.drawable.ic_history)
-}
-
-@Composable
-private fun PlannedSections() {
-    Panel {
-        listOf(
-            "Treatments" to R.drawable.ic_clipboard_list,
-            "Appointments" to R.drawable.ic_calendar_days, "Payments" to R.drawable.ic_receipt_text,
-        ).forEach { (title, icon) ->
-            Row(
-                Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Glyph(icon, 20.dp, colors.onSurfaceVariant)
-                Text(title, Modifier.weight(1f), style = type.titleMedium)
-                Text("Planned", color = colors.onSurfaceVariant, style = type.labelMedium)
-            }
-        }
-    }
 }
 
 @Composable

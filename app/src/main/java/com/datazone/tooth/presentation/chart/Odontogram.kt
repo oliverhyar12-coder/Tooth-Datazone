@@ -9,10 +9,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
@@ -26,7 +23,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
-import com.datazone.tooth.R
 import com.datazone.tooth.domain.chart.*
 import com.datazone.tooth.presentation.components.*
 import kotlin.math.*
@@ -86,22 +82,6 @@ internal class ChartViewport {
     fun reset() {
         pan = Offset.Zero
         zoom = 1f
-    }
-}
-
-@Composable
-internal fun ZoomControls(viewport: ChartViewport) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton({ viewport.update(.8f) }, enabled = viewport.zoom > 1f) {
-            Glyph(R.drawable.ic_zoom_out, description = "Zoom out")
-        }
-        Text("${(viewport.zoom * 100).roundToInt()}%", style = type.labelMedium)
-        IconButton({ viewport.update(1.25f) }, enabled = viewport.zoom < 4f) {
-            Glyph(R.drawable.ic_zoom_in, description = "Zoom in")
-        }
-        IconButton(viewport::reset) {
-            Glyph(R.drawable.ic_scan, description = "Fit chart")
-        }
     }
 }
 

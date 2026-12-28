@@ -1,5 +1,7 @@
 package com.datazone.tooth.domain.chart
 
+import com.datazone.tooth.domain.safeText
+
 /** Negative IDs exist only in the editor. One undo step can cover several selected teeth. */
 class ChartDraft private constructor(
     val base: Chart,
@@ -39,6 +41,7 @@ class ChartDraft private constructor(
 private fun validateFinding(tooth: Tooth, finding: Finding) {
     val condition = finding.condition
     val issue = when {
+        !finding.notes.safeText(true) -> "Remove control characters from the notes."
         finding.notes.length > 4000 -> "Use up to 4,000 characters for clinical notes."
         condition == Condition.OTHER && finding.notes.isBlank() -> "Describe the other finding in clinical notes."
         finding.type == RecordType.COMPLETED && !condition.canRecordProcedure ->
@@ -56,6 +59,8 @@ private fun incompatible(a: Finding, b: Finding): Boolean {
         return a.faces.isEmpty() || b.faces.isEmpty() || a.faces.any { it in b.faces }
     }
     val pair = setOf(a.condition, b.condition)
+    if (a.condition.axis != null && a.condition.axis == b.condition.axis) return true
+    if (pair.any { it.axis != null } && Condition.RETAINED_ROOT in pair) return true
     if (Condition.HEALTHY in pair) return true
     if (Condition.OTHER in pair) return false
     // A missing natural tooth can have a replacement at that site.
@@ -82,6 +87,7 @@ fun validateChanges(base: Chart, changes: List<Change>) {
             if (old.fdi != change.fdi || !replaced.add(previous)) throw ChartConflict()
             if (old.finding == change.finding) throw InvalidChart("Make a change before applying this revision.")
         }
+        if (!change.reason.safeText(true)) throw InvalidChart("Remove control characters from the reason.")
         if (change.reason.length > 500) throw InvalidChart("Use up to 500 characters for the reason.")
         if (change.kind in setOf(ChangeKind.CORRECT, ChangeKind.INVALIDATE) && change.reason.isBlank()) {
             throw InvalidChart("Record a reason for this change.")

@@ -99,6 +99,25 @@ class ChartTest {
         assertThrows(ChartConflict::class.java) { edit.revise(4, ChangeKind.EDIT, cavity, "") }
     }
 
+    @Test fun crownPositionIsAnObservationAndOppositeDirectionsCannotCoexist() {
+        val positions = Condition.entries.filter { it.axis != null }
+        assertEquals(6, positions.size)
+        for (condition in positions) {
+            val draft = ChartDraft(chart).add(setOf(11, 55), Finding(condition))
+            assertThrows(InvalidChart::class.java) {
+                draft.add(setOf(21), Finding(condition, type = RecordType.COMPLETED))
+            }
+            val opposite = positions.single { it.axis == condition.axis && it != condition }
+            for (other in listOf(condition, opposite, Condition.MISSING, Condition.EXTRACTED, Condition.RETAINED_ROOT)) {
+                assertThrows(InvalidChart::class.java) { draft.add(setOf(11), Finding(other)) }
+            }
+        }
+        val linked = ChartDraft(chart).add(setOf(11), Finding(Condition.MESIAL_TILT))
+            .add(setOf(11), Finding(Condition.INNER_TILT)).add(setOf(11), Finding(Condition.DISTAL_OUT))
+            .add(setOf(11), Finding(Condition.CARIES))
+        assertEquals(4, linked.shown.byTooth[11]!!.size)
+    }
+
     @Test fun datesRespectBirthAndToday() {
         assertNull(examDateError(date, date, date))
         assertNotNull(examDateError(date.minusDays(1), date, date))

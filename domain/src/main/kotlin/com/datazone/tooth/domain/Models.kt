@@ -52,6 +52,8 @@ data class PatientInfo(
     val medications: String = "",
     val surgeries: String = "",
     val medicalHistory: String = "",
+    val dentalHistory: String = "",
+    val alerts: String = "",
 ) {
     fun normalized() = copy(
         name = name.trim(), birthDate = birthDate.trim(), phone = phone.trim(),
@@ -59,6 +61,7 @@ data class PatientInfo(
         notes = notes.trim(), email = email.trim(), allergies = allergies.trim(),
         chronicDiseases = chronicDiseases.trim(), medications = medications.trim(),
         surgeries = surgeries.trim(), medicalHistory = medicalHistory.trim(),
+        dentalHistory = dentalHistory.trim(), alerts = alerts.trim(),
     )
 
     fun ageOn(date: LocalDate): Int? = runCatching {
@@ -84,6 +87,8 @@ data class PatientSummary(
     val phone: String,
     val archived: Boolean,
     val registered: String,
+    val modifiedAt: Long,
+    val nameKey: String,
 )
 
 data class PatientStats(val active: Long, val archived: Long, val thisMonth: Long)
@@ -97,16 +102,38 @@ data class DuplicateMatch(val patient: PatientSummary, val reasons: Set<MatchRea
 // Keep identifying details out of exception messages.
 class PotentialDuplicates(val matches: List<DuplicateMatch>) : Exception()
 class StalePatient : Exception()
+class BirthDateAfterExam : Exception()
 
 enum class SortOrder(val label: String) {
     NEWEST("Newest first"), NAME("Name A–Z"), OLDEST("Oldest first"), UPDATED("Last updated")
 }
+
+data class RegisterFilters(
+    val gender: Gender? = null,
+    val alerts: Boolean = false,
+    val allergy: Boolean = false,
+    val openPlans: Boolean = false,
+    val children: Boolean = false,
+    val thisMonth: Boolean = false,
+) {
+    val count get() = listOf(gender != null, alerts, allergy, openPlans, children, thisMonth).count { it }
+}
+
+data class PatientCursor(val key: String, val id: Long)
+
+fun PatientSummary.cursor(order: SortOrder) = PatientCursor(when (order) {
+    SortOrder.NEWEST, SortOrder.OLDEST -> registered
+    SortOrder.NAME -> nameKey
+    SortOrder.UPDATED -> modifiedAt.toString()
+}, id)
 
 data class PatientQuery(
     val text: String = "",
     val archived: Boolean = false,
     val order: SortOrder = SortOrder.NEWEST,
     val limit: Int = 50,
+    val filters: RegisterFilters = RegisterFilters(),
+    val after: PatientCursor? = null,
 )
 
 private val spaces = Regex("\\s+")
@@ -127,7 +154,7 @@ interface PatientRepository {
         reviewed: Set<Long> = emptySet(),
         expectedModifiedAt: Long? = null,
     )
-    suspend fun setArchived(id: Long, archived: Boolean)
+    suspend fun setArchived(id: Long, archived: Boolean, expectedModifiedAt: Long? = null)
 }
 
 interface SortPreference {
