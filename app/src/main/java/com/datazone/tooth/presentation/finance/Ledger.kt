@@ -273,6 +273,9 @@ private fun Review(row: LedgerRow) {
         row.patient?.let { Text(it + "  ·  " + patientNumber(item.patientId!!)) }
         if (item.kind != EntryKind.CHARGE) Text(item.method.label)
         item.invoiceId?.let { Text("Invoice #$it") }
+        if (item.kind == EntryKind.INCOME) Live(item.id, read = { vm.repo.exchange(item.id) }) { exchange ->
+            if (exchange != null) Text("Received ${item.currency.other().format(exchange.original)} · ${exchange.lbpPerUsd} LBP per USD")
+        }
         item.procedureId?.let { Text("Chart procedure #$it") }
         if (item.description.isNotBlank()) Text(item.description)
         if (item.supplier.isNotBlank()) Text("Supplier  ·  " + item.supplier)

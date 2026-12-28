@@ -75,8 +75,16 @@ data class InvoiceLine(
 
 data class GalleryItem(@Embedded val photo: ClinicalPhoto, val archived: Boolean)
 
+@Entity(tableName = "payment_exchange",
+    foreignKeys = [ForeignKey(Entry::class, ["id"], ["paymentId"])])
+data class PaymentExchange(@PrimaryKey val paymentId: Long, val original: Long, val lbpPerUsd: String)
+
 @Dao
 interface ClinicalDao {
+    @Insert suspend fun insert(row: PaymentExchange)
+    @Query("SELECT * FROM payment_exchange WHERE paymentId=:id")
+    fun exchange(id: Long): Flow<PaymentExchange?>
+
     @Insert suspend fun insert(row: MedicalReview)
     @Insert suspend fun insert(row: PlanDetail)
     @Insert suspend fun insert(row: PlanSession)

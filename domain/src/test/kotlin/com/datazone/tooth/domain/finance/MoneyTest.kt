@@ -5,6 +5,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class MoneyTest {
+    @Test fun conversionsRoundOnceAndRejectZeroRates() {
+        assertEquals(100L, Tender.USD.convertFromOther(89500, "89500"))
+        assertEquals(895L, Tender.LBP.convertFromOther(1, "89500"))
+        assertEquals(1L, Tender.LBP.convertFromOther(1, "50"))
+        assertTrue(runCatching { Tender.LBP.convertFromOther(100, "0") }.isFailure)
+    }
+
     @Test fun strictMinorUnits() {
         assertEquals(30L, Tender.USD.parse("0.1") + Tender.USD.parse("0.20"))
         assertEquals("10.50", Tender.USD.decimal(1050))

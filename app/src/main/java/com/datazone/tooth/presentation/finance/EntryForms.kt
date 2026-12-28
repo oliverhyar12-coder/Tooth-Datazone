@@ -72,6 +72,8 @@ internal fun EntryEditor(form: Sheet.Editor, currency: Tender) {
     }) }
     var invoice by remember { mutableStateOf(form.invoice) }
     var procedure by remember { mutableStateOf<Procedure?>(null) }
+    var convert by remember { mutableStateOf(false) }
+    var rate by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf(old?.let { currency.decimal(it.amount) }.orEmpty()) }
     var initial by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(old?.date ?: LocalDate.now().toString()) }
@@ -89,6 +91,8 @@ internal fun EntryEditor(form: Sheet.Editor, currency: Tender) {
         invoice = null
         procedure = null
         category = services.first()
+        convert = false
+        rate = ""
         amount = ""
         initial = ""
         description = ""
@@ -119,8 +123,10 @@ internal fun EntryEditor(form: Sheet.Editor, currency: Tender) {
                 category = category, patientId = if (linked) person?.id else null,
                 invoiceId = invoice?.entry?.id, procedureId = procedure?.changeId)
             val payment = if (initial.isBlank()) 0L else currency.parse(initial)
-            vm.repo.save(base.copy(amount = currency.parse(amount), date = date.trim(), description = description.trim(),
-                method = method, category = invoice?.entry?.category ?: category, supplier = supplier.trim(), cadence = cadence), payment)
+            val draft = base.copy(amount = if (convert) 0L else currency.parse(amount), date = date.trim(), description = description.trim(),
+                method = method, category = invoice?.entry?.category ?: category, supplier = supplier.trim(), cadence = cadence)
+            if (convert) vm.repo.convertedPayment(draft, currency.other().parse(amount), rate)
+            else vm.repo.save(draft, payment)
         }
     }) {
         if (kind == EntryKind.INCOME && old == null && form.invoice == null && form.patient == null) {
@@ -180,9 +186,18 @@ internal fun EntryEditor(form: Sheet.Editor, currency: Tender) {
         }
         invoice?.let { row ->
             Text(row.invoiceLabel(), style = type.bodyMedium)
-            TextButton({ amount = currency.decimal(row.remaining) }) { Text("Pay full balance") }
+            LabeledSwitch("Received in ${currency.other()}", convert) {
+                convert = it
+                amount = ""
+                rate = ""
+            }
+            if (convert) {
+                GlassTextField("LBP per USD", rate, { rate = it }, keyboard = KeyboardType.Decimal)
+                val credited = runCatching { currency.convertFromOther(currency.other().parse(amount), rate) }.getOrNull()
+                Text("Invoice credit · " + (credited?.let(currency::format) ?: "Check amount and rate"))
+            } else TextButton({ amount = currency.decimal(row.remaining) }) { Text("Pay full balance") }
         }
-        GlassTextField(if (bill) "Treatment cost ($currency)" else "Amount ($currency)",
+        GlassTextField(if (bill) "Treatment cost ($currency)" else if (convert) "Received (${currency.other()})" else "Amount ($currency)",
             amount, { amount = it }, keyboard = KeyboardType.Decimal)
         if (bill && old == null) {
             GlassTextField("Paid now ($currency, optional)", initial, { initial = it }, keyboard = KeyboardType.Decimal)

@@ -222,6 +222,14 @@ fun FinancialOverview(currency: Tender, today: LocalDate, export: Boolean = fals
         Split(graph, totals)
         if (export) {
             GlassCard {
+                Text("Revenue by service", style = type.titleLarge)
+                if (data.report.revenue.isEmpty()) Text("No collections in this period.")
+                data.report.revenue.forEach { (label, amount) ->
+                    AmountLine(label, currency.format(amount))
+                    LinearProgressIndicator(progress = { (amount.toDouble() / data.report.totals.income).toFloat() },
+                        modifier = Modifier.fillMaxWidth(), color = emerald)
+                }
+                HorizontalDivider()
                 Text("Expense distribution", style = type.titleLarge)
                 if (data.report.distribution.isEmpty()) Text("No expenses in this period.")
                 data.report.distribution.forEach { (label, amount) ->

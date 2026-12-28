@@ -27,6 +27,21 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class CareTest {
+
+    @Test fun convertedPaymentUsesOneLedgerAtItsOriginalRate() = runBlocking {
+        val invoice = ledger.save(Entry(kind = EntryKind.CHARGE, patientId = 1, currency = Tender.USD, amount = 500,
+            category = services.first(), date = day.toString()))
+        val pay = Entry(kind = EntryKind.INCOME, patientId = 1, currency = Tender.USD, amount = 0,
+            invoiceId = invoice, category = services.first(), date = day.toString())
+        val payment = ledger.convertedPayment(pay, 89500, "89500")
+        assertEquals(400, ledger.row(invoice)!!.remaining)
+        assertEquals("89500", ledger.exchange(payment).first()!!.lbpPerUsd)
+        val range = DateRange(day, day)
+        assertEquals(100L, ledger.statement(Tender.USD, range).report.revenue.getValue(services.first()))
+        assertTrue(ledger.statement(Tender.LBP, range).report.revenue.isEmpty())
+        assertTrue(runCatching { ledger.convertedPayment(pay, 89500, "89500") }.isFailure)
+        assertTrue(runCatching { ledger.save(ledger.row(payment)!!.entry.copy(amount = 50)) }.isFailure)
+    }
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun issuedDocumentsKeepPatientAndFinancialIdentity() = runBlocking {
         val person = patients.find(1).first()!!

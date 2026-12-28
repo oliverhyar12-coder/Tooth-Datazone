@@ -114,6 +114,15 @@ class FinanceRepository(private val db: ToothDatabase) {
         Triple(row, db.clinical().lines(id), db.clinical().payments(id))
     }
 
+    fun exchange(id: Long) = db.clinical().exchange(id)
+
+    suspend fun convertedPayment(payment: Entry, original: Long, rate: String) = db.withTransaction {
+        require(payment.id == 0L && payment.kind == EntryKind.INCOME && payment.invoiceId != null)
+        val id = save(payment.copy(amount = payment.currency.convertFromOther(original, rate)))
+        db.clinical().insert(PaymentExchange(id, original, rate))
+        id
+    }
+
     suspend fun save(item: Entry, initialPayment: Long = 0): Long = db.withTransaction {
         require(item.description.safeText(true) && item.supplier.safeText() && item.category.safeText()) {
             "Remove control characters from the entry."
@@ -128,6 +137,11 @@ class FinanceRepository(private val db: ToothDatabase) {
         require(!item.archived && item.revision == (old?.revision ?: 1) && old?.archived != true) { STALE }
         require(item.imageId == old?.imageId && item.seriesId == old?.seriesId && item.occurrence == (old?.occurrence ?: 0L))
         if (old != null) {
+            if (old.kind == EntryKind.INCOME && exchange(old.id).first() != null) {
+                require(item.amount == old.amount && item.date == old.date) {
+                    "Archive the converted payment before correcting its amount or date."
+                }
+            }
             if (old.kind == EntryKind.CHARGE && db.clinical().lines(old.id).isNotEmpty()) {
                 require(old.amount == item.amount) { "Itemised totals are fixed. Reverse payments before archiving a mistaken bill." }
             }

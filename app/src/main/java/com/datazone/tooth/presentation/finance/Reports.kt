@@ -117,6 +117,8 @@ fun writeReport(statement: Statement, clinic: Clinic, output: OutputStream) {
         report.trend.forEach {
             page.line("${it.range.start} - ${it.range.end}     In  ${money.format(it.totals.income)}     Out  ${money.format(it.totals.expense)}")
         }
+        if (report.revenue.isNotEmpty()) page.line("Revenue by service", true)
+        report.revenue.forEach { (label, amount) -> page.line("$label    ${money.format(amount)}") }
         if (report.distribution.isNotEmpty()) page.line("Expenses by category", true)
         report.distribution.forEach { (label, amount) -> page.line("$label    ${money.format(amount)}") }
         page.line("Outstanding balances as of export", true)

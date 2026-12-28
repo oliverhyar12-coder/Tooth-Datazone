@@ -43,6 +43,21 @@ enum class Tender(val digits: Int) {
 }
 
 enum class EntryKind(val label: String) { INCOME("Income"), EXPENSE("Expense"), CHARGE("Invoice") }
+// A clinic supplies LBP per USD for one payment. Round only once, at the ledger boundary.
+fun Tender.other() = if (this == Tender.USD) Tender.LBP else Tender.USD
+
+fun Tender.convertFromOther(original: Long, lbpPerUsd: String): Long {
+    require(original in 1..MAX_AMOUNT && lbpPerUsd.matches(Regex("[0-9]{1,12}([.][0-9]{1,6})?"))) {
+        "Enter LBP per USD with up to six decimal places."
+    }
+    val rate = BigDecimal(lbpPerUsd)
+    require(rate.signum() > 0) { "Exchange rate must be positive." }
+    val value = BigDecimal.valueOf(original, other().digits)
+    val converted = if (this == Tender.USD) value.divide(rate, digits, java.math.RoundingMode.HALF_UP)
+        else value.multiply(rate).setScale(digits, java.math.RoundingMode.HALF_UP)
+    return parse(converted.toPlainString())
+}
+
 enum class Method(val label: String) { CASH("Cash"), CARD("Card"), TRANSFER("Bank transfer"), MOBILE("Mobile wallet"), OTHER("Other") }
 enum class Cadence(val label: String) {
     ONCE("Once"), WEEKLY("Weekly"), MONTHLY("Monthly"), YEARLY("Yearly");
@@ -85,7 +100,8 @@ data class Totals(val income: Long = 0, val expense: Long = 0) {
 
 data class Subtotal(val date: String, val category: String, val income: Long, val expense: Long)
 data class Interval(val range: DateRange, val totals: Totals)
-data class Report(val range: DateRange, val totals: Totals, val trend: List<Interval>, val distribution: Map<String, Long>)
+data class Report(val range: DateRange, val totals: Totals, val trend: List<Interval>, val distribution: Map<String, Long>,
+    val revenue: Map<String, Long> = emptyMap())
 
 fun totalsWithin(range: DateRange, records: List<Subtotal>): Totals {
     val start = range.start.toString()
@@ -102,19 +118,22 @@ fun report(range: DateRange, records: List<Subtotal>): Report {
         else -> (range.days + 11L) / 12L
     }
     val slots = MutableList(((range.days + width - 1) / width).toInt()) { Totals() }
+    val revenue = mutableMapOf<String, Long>()
     val costs = mutableMapOf<String, Long>()
     records.forEach { item ->
         val day = LocalDate.parse(item.date)
         if (day !in range.start..range.end) return@forEach
         val slot = (ChronoUnit.DAYS.between(range.start, day) / width).toInt()
         slots[slot] = slots[slot].add(Totals(item.income, item.expense))
+        if (item.income > 0) revenue[item.category] = Math.addExact(revenue[item.category] ?: 0L, item.income)
         if (item.expense > 0) costs[item.category] = Math.addExact(costs[item.category] ?: 0L, item.expense)
     }
     val trend = slots.mapIndexed { i, totals ->
         val day = range.start.plusDays(i * width)
         Interval(DateRange(day, minOf(range.end, day.plusDays(width - 1))), totals)
     }
-    return Report(range, slots.fold(Totals(), Totals::add), trend, costs.toList().sortedByDescending { it.second }.toMap())
+    return Report(range, slots.fold(Totals(), Totals::add), trend, costs.toList().sortedByDescending { it.second }.toMap(),
+        revenue.toList().sortedByDescending { it.second }.toMap())
 }
 
 enum class VisitStatus(val label: String) {
