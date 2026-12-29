@@ -150,6 +150,7 @@ fun PatientRecord(
                 if (section == ProfileSection.OVERVIEW) {
                     Prescriptions(patient)
                     PhotoGallery(patient)
+                    Recalls(patient)
                     GroupedPlans(patient)
                     PlanManager(patient) { chart(id, it) }
                     TreatmentTimeline(patient) { chart(id, it) }

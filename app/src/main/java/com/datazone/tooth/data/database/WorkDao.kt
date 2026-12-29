@@ -59,16 +59,25 @@ interface WorkDao {
         AND NOT EXISTS(SELECT 1 FROM recalls n WHERE n.previousId=r.id)""")
     suspend fun pending(patient: Long, id: Long): Recall?
 
-    @Query("""WITH RECURSIVE tasks(root,step,due) AS (
-        SELECT d.planId,d.planId,d.starts FROM plan_details d WHERE d.starts<=:today
-        AND NOT EXISTS(SELECT 1 FROM plan_details newer WHERE newer.planId=d.planId AND newer.id>d.id)
-        UNION ALL SELECT tasks.root,s.id,tasks.due FROM tasks JOIN treatment_steps s ON s.previousId=tasks.step
-    )
-    SELECT p.id AS patientId,p.name,tasks.due AS due,'PLAN' AS source,tasks.root AS reference,
-        'FDI ' || t.fdi || ' · ' || s.code AS label FROM tasks JOIN treatment_steps s ON s.id=tasks.step
-        JOIN exam_teeth t ON s.toothId=t.id JOIN dental_exams x ON x.id=t.examId JOIN patients p ON p.id=x.patientId
-        WHERE p.archived=0 AND s.stage IN ('SCHEDULED','PLANNED')
+    @Query("""SELECT * FROM recalls r WHERE r.patientId=:patient AND r.id=:id AND r.recallState='OPEN'
+        AND NOT EXISTS(SELECT 1 FROM recalls n WHERE n.previousId=r.id)""")
+    fun observePending(patient: Long, id: Long): Flow<Recall?>
+
+    @Query("""WITH RECURSIVE tasks(root,step) AS (
+        SELECT s.id,s.id FROM treatment_steps s WHERE s.stage IN ('SCHEDULED','PLANNED')
         AND NOT EXISTS(SELECT 1 FROM treatment_steps n WHERE n.previousId=s.id)
+        UNION ALL SELECT s.previousId,tasks.step FROM tasks JOIN treatment_steps s ON s.id=tasks.root
+        WHERE s.previousId IS NOT NULL
+    ), visits AS (
+        SELECT p.id AS patientId,p.name,COALESCE(d.starts,CASE WHEN s.stage='SCHEDULED'
+            THEN date(s.recordedAt/1000,'unixepoch','localtime') END) AS due,
+            'PLAN' AS source,tasks.root AS reference,'FDI ' || t.fdi || ' · ' || s.code AS label
+        FROM tasks JOIN treatment_steps s ON s.id=tasks.step JOIN treatment_steps origin ON origin.id=tasks.root
+        JOIN exam_teeth t ON s.toothId=t.id JOIN dental_exams x ON x.id=t.examId JOIN patients p ON p.id=x.patientId
+        LEFT JOIN plan_details d ON d.id=(SELECT MAX(id) FROM plan_details WHERE planId=tasks.root)
+        WHERE p.archived=0 AND origin.previousId IS NULL
+    )
+    SELECT * FROM visits WHERE due<=:today
     UNION ALL
     SELECT p.id,p.name,r.due,'RECALL',r.id,r.reasonType FROM recalls r JOIN patients p ON p.id=r.patientId
         WHERE p.archived=0 AND r.recallState='OPEN' AND r.due<=:today

@@ -28,6 +28,27 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class CareTest {
+    @Test fun latestReviewAndActiveTasksOnly() = runBlocking {
+        val repo = ledger.planning
+        val patient = patients.find(1).first()!!
+        val plan = care.plan(1, exam, 16, Condition.FILLING, emptySet(), "")
+        assertTrue(repo.due(day).first().isEmpty())
+        care.advance(1, plan, Stage.SCHEDULED, "Start")
+        assertEquals(plan, repo.due(day).first().single().reference)
+        val review = MedicalReview(patientId = 1, patientVersion = patient.modifiedAt,
+            noAllergies = false, severity = Severity.CAUTION, reviewDue = day.toString(), acknowledged = false)
+        ledger.clinical.reviewMedical(review, null)
+        val current = ledger.clinical.review(1).first()!!
+        assertEquals(setOf("PLAN", "REVIEW"), repo.due(day).first().map { it.source }.toSet())
+        ledger.clinical.reviewMedical(review.copy(reviewDue = day.plusDays(1).toString()), current.id)
+        care.advance(1, care.pending(1).first().single().step.id, Stage.ONGOING, "Visit")
+        val callback = repo.recall(1, RecallReason.CARE, day.toString(), "Example")
+        repo.recall(1, RecallReason.CARE, day.toString(), "Cancelled", callback, RecallState.CANCELLED)
+        assertTrue(repo.due(day).first().isEmpty())
+        assertEquals("REVIEW", repo.due(day.plusDays(1)).first().single().source)
+        assertEquals(RecallState.CANCELLED, repo.recalls(1, 10).first().first().recall.recallState)
+        assertTrue(care.reminders(day).first().isEmpty())
+    }
     @Test fun groupEstimatePartialPaymentAndReopen() = runBlocking {
         val file = "fictional-group-${UUID.randomUUID()}.db"
         fun open() = Room.databaseBuilder(context, ToothDatabase::class.java, file).build()

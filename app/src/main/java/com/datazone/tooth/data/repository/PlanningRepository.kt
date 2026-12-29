@@ -26,6 +26,7 @@ class PlanningRepository(private val db: ToothDatabase, private val clinical: Cl
     private val work = db.work()
     fun billable(patient: Long, performed: Long) = work.billable(patient, performed)
     fun due(day: LocalDate) = work.due(day.toString())
+    fun currentRecall(patient: Long, id: Long) = work.observePending(patient, id)
     fun recalls(patient: Long, limit: Int) = work.history(patient, limit)
 
     private suspend fun active(patient: Long) =

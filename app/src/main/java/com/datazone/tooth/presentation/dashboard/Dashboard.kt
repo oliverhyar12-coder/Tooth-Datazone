@@ -56,6 +56,7 @@ fun Dashboard(
             is Load.Ready -> {
                 val data = result.value
                 RegisterMetrics(data.stats, all)
+                Worklist(today, view)
                 Live(read = { ledger.repo.currency }) { currency ->
                     Split({
                         Live(read = { ledger.counts }) { counts ->

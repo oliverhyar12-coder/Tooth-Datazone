@@ -108,7 +108,7 @@ internal fun PlanManager(patient: Patient, open: (Long) -> Unit) = key(patient.i
 }
 
 @Composable
-private fun PlanDetails(patient: Patient, plan: Course) {
+internal fun PlanDetails(patient: Patient, plan: Course) {
     val repo = LocalFinance.current.repo.clinical
     Live(plan.id, read = { repo.detail(plan.id) }) { saved ->
         var editing by remember { mutableStateOf(false) }
