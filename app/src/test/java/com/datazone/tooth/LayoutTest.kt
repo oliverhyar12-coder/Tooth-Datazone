@@ -50,6 +50,46 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LayoutTest {
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun tabletGroupsTwoSelectedTeeth() {
+        openChart(Dentition.PERMANENT, ThemeMode.LIGHT)
+        ui.onNodeWithText("Multi-select").performClick()
+        ui.onNodeWithTag("tooth-16").performClick()
+        ui.onNodeWithTag("tooth-26").performClick()
+        awaitText("Plan treatment · 2 teeth")
+        ui.onNodeWithText("Plan treatment · 2 teeth").performScrollTo().performClick()
+        awaitText("Multi-tooth treatment plan")
+        ui.onNodeWithText("Save plan").performClick()
+        ui.waitUntil(15_000) { ui.onAllNodesWithText("Multi-tooth treatment plan").fetchSemanticsNodes().isEmpty() }
+        ui.onNodeWithContentDescription("Back to patient").performClick()
+        awaitText("Plan #1 · 16, 26")
+        val group = ui.onNodeWithText("Plan #1 · 16, 26")
+        group.performScrollTo()
+        ui.waitForIdle()
+        group.assertIsDisplayed().performClick()
+        ui.waitForIdle()
+        snapshot("group-expanded")
+        ui.onNodeWithText("Print estimate").performScrollTo().assertIsDisplayed().performClick()
+        awaitText("Print estimate #1")
+    }
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun phoneRecallWorksWithNotificationsOff() {
+        workspace(ThemeMode.DARK)
+        val repo = FinanceRepository(database)
+        runBlocking {
+            repo.planning.recall(1, com.datazone.tooth.data.database.RecallReason.POST_OP,
+                LocalDate.now().toString(), "Synthetic follow-up")
+        }
+        awaitText("Due today · 1")
+        ui.onNodeWithText("Post-op review · ${LocalDate.now()}").performScrollTo().performClick()
+        awaitText("Synthetic follow-up")
+        ui.onNodeWithText("Complete").performScrollTo().performClick()
+        awaitText("Complete recall?")
+        ui.onNodeWithText("Confirm").performClick()
+        awaitText("Recall updated. Check the patient history.")
+        assertTrue(runBlocking { repo.planning.due(LocalDate.now()).first().isEmpty() })
+    }
 
     @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
     fun phoneOpensClinicalGalleryAndPrescriptionForm() {

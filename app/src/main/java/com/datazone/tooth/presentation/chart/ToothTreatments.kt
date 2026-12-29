@@ -91,6 +91,8 @@ internal fun ToothTreatments(exam: Exam, fdi: Int, editable: Boolean, dirty: Boo
 internal fun GroupPlanner(exam: Exam, teeth: Set<Int>) = key(exam.id, teeth) {
     val vm = LocalFinance.current
     var show by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf<Long?>(null) }
+    saved?.let { Text("Plan #$it saved · open the patient overview for estimates", color = colors.primary) }
     OutlinedButton({ show = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text("Plan treatment · ${teeth.size} teeth")
     }
@@ -100,8 +102,7 @@ internal fun GroupPlanner(exam: Exam, teeth: Set<Int>) = key(exam.id, teeth) {
         var currency by remember { mutableStateOf(Tender.USD) }
         var start by remember { mutableStateOf("") }
         CareDialog("Multi-tooth treatment plan", "Save plan", { show = false }, {
-            val id = vm.repo.planning.create(snapshot, sites.toList(), currency, start.ifBlank { null })
-            vm.notice = "Plan #$id saved · open the patient overview for estimates"
+            saved = vm.repo.planning.create(snapshot, sites.toList(), currency, start.ifBlank { null })
         }) {
             Text("Exam #${exam.id} · ${exam.date} · ${patientNumber(exam.patientId)}")
             Options(currency, Tender.entries, { it.name }, { next ->

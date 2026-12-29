@@ -38,6 +38,16 @@ class DocumentDeviceTest {
         assertTrue(bytes.all { it == 0.toByte() })
     }
 
+    @Test fun estimateUsesPrintableA4() {
+        val quote = com.datazone.tooth.data.repository.Estimate(Clinic("Example"), 1, "Fictional", 1,
+            java.time.LocalDate.now(), Tender.USD, listOf(16, 26).map {
+                com.datazone.tooth.data.repository.QuoteLine(it, "Filling", 12000)
+            })
+        val output = ByteArrayOutputStream()
+        com.datazone.tooth.presentation.finance.writeEstimate(quote, output)
+        verify(output)
+    }
+
     @Test fun prescriptionAndItemisedInvoiceRenderOnAndroid() {
         val rx = Prescription(1, 3, "RX-TEST", "2026-01-01", "Synthetic Example", "1990-01-01",
             "Example", "Test Dentist", "000", "Example Road", "Test", "Synthetic")
