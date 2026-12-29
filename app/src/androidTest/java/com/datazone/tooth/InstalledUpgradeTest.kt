@@ -117,7 +117,7 @@ class InstalledUpgradeTest {
                         manager.activeNotifications.single { it.id == 8 }.notification
                     }
                     assertEquals(Notification.VISIBILITY_SECRET, posted.visibility)
-                    assertEquals("An appointment is coming up. Open the clinic schedule.",
+                    assertEquals("Open today’s clinic worklist.",
                         posted.extras.getString(Notification.EXTRA_TEXT))
                 } finally { reminders.disable() }
                 assertFalse(reminders.enabled())

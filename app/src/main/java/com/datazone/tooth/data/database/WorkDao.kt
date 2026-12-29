@@ -1,0 +1,71 @@
+package com.datazone.tooth.data.database
+
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+
+// The first treatment root is the group identity. Each root belongs to at most one group.
+@Entity(tableName = "plan_members", indices = [Index("groupId")], foreignKeys = [
+    ForeignKey(TreatmentStep::class, ["id"], ["planId"]),
+    ForeignKey(TreatmentStep::class, ["id"], ["groupId"]),
+])
+data class PlanMember(@PrimaryKey val planId: Long, val groupId: Long)
+
+enum class RecallReason(val label: String) {
+    CHECKUP("Checkup"), POST_OP("Post-op review"), CARE("Unfinished care")
+}
+enum class RecallState { OPEN, COMPLETED, CANCELLED }
+
+@Entity(tableName = "recalls", indices = [
+    Index("patientId", "id"), Index("previousId", unique = true), Index("recallState", "due"),
+], foreignKeys = [
+    ForeignKey(PatientEntity::class, ["id"], ["patientId"]),
+    ForeignKey(Recall::class, ["id"], ["previousId"]),
+])
+data class Recall(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val patientId: Long, val reasonType: RecallReason, val due: String, val notes: String,
+    val recallState: RecallState = RecallState.OPEN, val previousId: Long? = null,
+    val recordedAt: Long = System.currentTimeMillis(),
+)
+
+data class RecallRow(@Embedded val recall: Recall, val replaced: Boolean)
+data class DueItem(val patientId: Long, val name: String, val due: String, val source: String, val reference: Long, val label: String)
+
+@Dao
+interface WorkDao {
+    @Insert suspend fun link(rows: List<PlanMember>)
+    @Query("""SELECT m.* FROM plan_members m JOIN treatment_steps s ON m.planId=s.id
+        JOIN exam_teeth t ON t.id=s.toothId JOIN dental_exams x ON x.id=t.examId
+        WHERE x.patientId=:patient ORDER BY m.groupId DESC,m.planId""")
+    fun memberships(patient: Long): Flow<List<PlanMember>>
+
+    @Insert suspend fun append(row: Recall): Long
+    @Query("""SELECT r.*, EXISTS(SELECT 1 FROM recalls n WHERE n.previousId=r.id) AS replaced
+        FROM recalls r WHERE r.patientId=:patient ORDER BY r.id DESC LIMIT :limit""")
+    fun history(patient: Long, limit: Int): Flow<List<RecallRow>>
+
+    @Query("""SELECT * FROM recalls r WHERE r.patientId=:patient AND r.id=:id AND r.recallState='OPEN'
+        AND NOT EXISTS(SELECT 1 FROM recalls n WHERE n.previousId=r.id)""")
+    suspend fun pending(patient: Long, id: Long): Recall?
+
+    @Query("""WITH RECURSIVE tasks(root,step,due) AS (
+        SELECT d.planId,d.planId,d.starts FROM plan_details d WHERE d.starts<=:today
+        AND NOT EXISTS(SELECT 1 FROM plan_details newer WHERE newer.planId=d.planId AND newer.id>d.id)
+        UNION ALL SELECT tasks.root,s.id,tasks.due FROM tasks JOIN treatment_steps s ON s.previousId=tasks.step
+    )
+    SELECT p.id AS patientId,p.name,tasks.due AS due,'PLAN' AS source,tasks.root AS reference,
+        'FDI ' || t.fdi || ' · ' || s.code AS label FROM tasks JOIN treatment_steps s ON s.id=tasks.step
+        JOIN exam_teeth t ON s.toothId=t.id JOIN dental_exams x ON x.id=t.examId JOIN patients p ON p.id=x.patientId
+        WHERE p.archived=0 AND s.stage IN ('SCHEDULED','PLANNED')
+        AND NOT EXISTS(SELECT 1 FROM treatment_steps n WHERE n.previousId=s.id)
+    UNION ALL
+    SELECT p.id,p.name,r.due,'RECALL',r.id,r.reasonType FROM recalls r JOIN patients p ON p.id=r.patientId
+        WHERE p.archived=0 AND r.recallState='OPEN' AND r.due<=:today
+        AND NOT EXISTS(SELECT 1 FROM recalls n WHERE n.previousId=r.id)
+    UNION ALL
+    SELECT p.id,p.name,v.reviewDue,'REVIEW',v.id,'Medical review' FROM medical_reviews v JOIN patients p ON p.id=v.patientId
+        WHERE p.archived=0 AND v.reviewDue<=:today
+        AND NOT EXISTS(SELECT 1 FROM medical_reviews n WHERE n.patientId=v.patientId AND n.id>v.id)
+    ORDER BY due DESC,patientId,reference""")
+    fun due(today: String): Flow<List<DueItem>>
+}

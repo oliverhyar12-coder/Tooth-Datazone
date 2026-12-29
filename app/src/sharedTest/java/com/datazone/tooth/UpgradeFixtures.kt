@@ -22,6 +22,7 @@ import org.junit.Assert.*
 const val SCHEMA_V5 = "com.datazone.tooth.data.database.ToothDatabase/5.json"
 const val SCHEMA_V6 = "com.datazone.tooth.data.database.ToothDatabase/6.json"
 const val SCHEMA_V7 = "com.datazone.tooth.data.database.ToothDatabase/7.json"
+const val SCHEMA_V8 = "com.datazone.tooth.data.database.ToothDatabase/8.json"
 const val SCHEMA_V4 = "com.datazone.tooth.data.database.ToothDatabase/4.json"
 const val SCHEMA_V3 = "com.datazone.tooth.data.database.ToothDatabase/3.json"
 const val SCHEMA_V2 = "com.datazone.tooth.data.database.ToothDatabase/2.json"
@@ -160,7 +161,7 @@ suspend fun verifyUpgrade(context: Context, schema: String, factory: SupportSQLi
                     assertArrayEquals("%PDF-".toByteArray(), finance.care.read(7, 1))
                 }
                 assertTrue(finance.backup.history(5).first().isEmpty())
-                assertEquals(8, db.openHelper.readableDatabase.version)
+                assertEquals(9, db.openHelper.readableDatabase.version)
             }
         } finally {
             context.deleteDatabase(name)

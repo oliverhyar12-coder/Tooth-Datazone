@@ -28,7 +28,10 @@ private val originalTables = listOf(
 private val priorTables = originalTables + listOf("treatment_steps", "record_events", "clinical_files", "clinical_file_parts")
 private val extensions = listOf("medical_reviews", "plan_details", "plan_sessions", "clinical_photos",
     "photo_marks", "prescriptions", "medicines", "invoice_lines", "payment_exchange")
-private val tables = priorTables + extensions
+private val eighth = priorTables + extensions
+private val additions = listOf("plan_members", "recalls")
+private val tables = eighth + additions
+private const val TDZ9 = 0x54445A39
 private const val TDZ8 = 0x54445A38
 private const val LEGACY = 0x54445A34
 private const val TDZ5 = 0x54445A35
@@ -77,11 +80,14 @@ class ClinicBackup(private val database: ToothDatabase) {
             // An older reader cannot decode position findings, including superseded revisions.
             // Choose the authenticated format inside the same snapshot as the exported rows.
             val codes = Condition.entries.filter { it.axis != null }.joinToString { "'${it.name}'" }
-            val extended = extensions.any { name ->
+            val grouped = additions.any { name ->
+                db.query("SELECT 1 FROM $name LIMIT 1").use { it.moveToFirst() }
+            }
+            val extended = grouped || extensions.any { name ->
                 db.query("SELECT 1 FROM $name LIMIT 1").use { it.moveToFirst() }
             } || db.query("SELECT 1 FROM treatment_steps WHERE stage IN ('HOLD','SCHEDULED') LIMIT 1")
                 .use { it.moveToFirst() }
-            val format = if (extended) TDZ8 else db.query("SELECT 1 FROM clinical_conditions WHERE code IN ($codes) LIMIT 1").use {
+            val format = if (grouped) TDZ9 else if (extended) TDZ8 else db.query("SELECT 1 FROM clinical_conditions WHERE code IN ($codes) LIMIT 1").use {
                 if (it.moveToFirst()) TDZ6 else TDZ5
             }
             output.writeInt(format)
@@ -95,8 +101,8 @@ class ClinicBackup(private val database: ToothDatabase) {
                 output.writeInt(box.size)
                 output.write(box)
             }
-            if (extended) frame(ByteBuffer.allocate(12).putInt(8).putLong(System.currentTimeMillis()).array())
-            for (table in if (extended) tables else priorTables) {
+            if (extended) frame(ByteBuffer.allocate(12).putInt(format and 15).putLong(System.currentTimeMillis()).array())
+            for (table in if (grouped) tables else if (extended) eighth else priorTables) {
                 frame(table.toByteArray())
                 db.query("SELECT * FROM $table ORDER BY rowid").use { cursor ->
                     val names = cursor.columnNames
@@ -126,10 +132,11 @@ class ClinicBackup(private val database: ToothDatabase) {
         var patients = 0L
         var entries = 0L
         val format = input.readInt()
-        check(format == TDZ8 || format == TDZ6 || format == TDZ5 || format == LEGACY)
+        check(format == TDZ9 || format == TDZ8 || format == TDZ6 || format == TDZ5 || format == LEGACY)
         val source = when (format) {
             LEGACY -> originalTables
-            TDZ8 -> tables
+            TDZ9 -> tables
+            TDZ8 -> eighth
             else -> priorTables
         }
         var photos = 0L
@@ -150,9 +157,9 @@ class ClinicBackup(private val database: ToothDatabase) {
             source.associateWith { RecoveryColumns(db, it, format == LEGACY) }
         }
         fun parse(destination: SupportSQLiteDatabase?): BackupProof {
-            val created = if (format == TDZ8) {
+            val created = if (format == TDZ8 || format == TDZ9) {
                 val metadata = ByteBuffer.wrap(read())
-                check(metadata.remaining() == 12 && metadata.int == 8)
+                check(metadata.remaining() == 12 && metadata.int == (format and 15))
                 metadata.long.also { check(it > 0) }
             } else null
             for (table in source) {

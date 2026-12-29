@@ -16,6 +16,7 @@ class EncryptedUpgradeTest {
     @Test fun upgradeFromV5() = migrate(SCHEMA_V5)
     @Test fun upgradeFromV6() = migrate(SCHEMA_V6)
     @Test fun upgradeFromV7() = migrate(SCHEMA_V7)
+    @Test fun upgradeFromV8() = migrate(SCHEMA_V8)
     @Test fun upgradeFromV4() = migrate(SCHEMA_V4)
     @Test fun upgradeFromV3() = migrate(SCHEMA_V3)
 

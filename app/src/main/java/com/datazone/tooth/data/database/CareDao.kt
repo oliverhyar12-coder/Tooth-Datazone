@@ -128,6 +128,9 @@ interface CareDao {
     @Query("""SELECT a.*,p.name,p.archived FROM appointments a JOIN patients p ON p.id=a.patientId
         WHERE a.date BETWEEN :start AND :end ORDER BY a.date,a.start,a.id""")
     fun calendar(start: String, end: String): Flow<List<Booking>>
-    @Query("""SELECT DISTINCT date,start FROM appointments WHERE status='BOOKED' AND date>=:today ORDER BY date,start""")
+    @Query("""SELECT DISTINCT date,start FROM appointments WHERE status='BOOKED' AND date>=:today
+        UNION SELECT r.due AS date,570 AS start FROM recalls r JOIN patients p ON p.id=r.patientId
+        WHERE p.archived=0 AND r.recallState='OPEN' AND r.due>=:today
+        AND NOT EXISTS(SELECT 1 FROM recalls n WHERE n.previousId=r.id) ORDER BY date,start""")
     fun reminders(today: String): Flow<List<VisitTime>>
 }

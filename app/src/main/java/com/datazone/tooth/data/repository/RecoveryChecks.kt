@@ -41,11 +41,11 @@ internal class RecoveryColumns(db: SupportSQLiteDatabase, table: String, legacy:
                 else -> error("Unsupported backup field")
             }
             when (name) {
-                "planId", "rxId", "paymentId", "patientVersion", "id", "changeId", "patientId", "examId", "invoiceId", "procedureId", "toothId",
+                "groupId", "planId", "rxId", "paymentId", "patientVersion", "id", "changeId", "patientId", "examId", "invoiceId", "procedureId", "toothId",
                 "fileId", "imageId", "performedId", "seriesId", "previousId" -> check(value as Long > 0)
                 "revision" -> check(value as Long in 1..Int.MAX_VALUE.toLong())
                 "noAllergies", "acknowledged", "archived", "attention" -> check(value == 0L || value == 1L)
-                "reviewDue", "starts", "expected", "birthDate", "registered", "examDate", "date" ->
+                "due", "reviewDue", "starts", "expected", "birthDate", "registered", "examDate", "date" ->
                     check(value is String && value.length == 10 && LocalDate.parse(value).year in 1..9999)
                 "theme" -> ThemeMode.valueOf(value as String)
                 "timeoutMinutes" -> check(Preferences.timeouts.any { it.toLong() == value })
@@ -58,6 +58,8 @@ internal class RecoveryColumns(db: SupportSQLiteDatabase, table: String, legacy:
                 "face" -> Face.valueOf(value as String)
                 "severity" -> Severity.valueOf(value as String)
                 "priority" -> Priority.valueOf(value as String)
+                "recallState" -> com.datazone.tooth.data.database.RecallState.valueOf(value as String)
+                "reasonType" -> com.datazone.tooth.data.database.RecallReason.valueOf(value as String)
                 "phase" -> Phase.valueOf(value as String)
                 "quantity" -> check(value as Long in 1L..999L)
                 "price", "original" -> check(value as Long in 1..MAX_AMOUNT)
@@ -180,6 +182,14 @@ internal fun SupportSQLiteDatabase.validateRecoveredClinic() {
             OR e.description!=h.item_description OR e.supplier!=h.item_supplier OR e.imageId IS NOT h.item_imageId
             OR e.cadence!=h.item_cadence OR e.seriesId IS NOT h.item_seriesId OR e.occurrence!=h.item_occurrence))
         LIMIT 1""")
+    reject("""SELECT m.planId FROM plan_members m JOIN treatment_steps s ON s.id=m.planId
+        JOIN exam_teeth t ON s.toothId=t.id JOIN treatment_steps g ON g.id=m.groupId
+        JOIN exam_teeth site ON site.id=g.toothId WHERE s.previousId IS NOT NULL OR t.examId!=site.examId
+        OR NOT EXISTS(SELECT 1 FROM plan_members a WHERE a.planId=m.groupId AND a.groupId=m.groupId) LIMIT 1""")
+    reject("""SELECT r.id FROM recalls r LEFT JOIN recalls prior ON r.previousId=prior.id
+        WHERE length(r.notes)>2000 OR (r.previousId IS NULL AND r.recallState!='OPEN')
+        OR prior.id>=r.id OR prior.patientId!=r.patientId OR prior.recallState!='OPEN'
+        OR prior.reasonType!=r.reasonType LIMIT 1""")
     reject("""SELECT r.id FROM medical_reviews r JOIN patients p ON p.id=r.patientId
         WHERE (r.severity='CRITICAL' AND r.acknowledged!=1) OR
           (r.patientVersion=p.modifiedAt AND r.noAllergies=1 AND p.allergies!='') LIMIT 1""")

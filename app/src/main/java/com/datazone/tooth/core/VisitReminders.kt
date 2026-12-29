@@ -80,7 +80,7 @@ class VisitReminders(private val context: Context) {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE)
         notifications.notify(8, Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_calendar_days).setContentTitle("Tooth Data Zone")
-            .setContentText("An appointment is coming up. Open the clinic schedule.")
+            .setContentText("Open today’s clinic worklist.")
             .setVisibility(Notification.VISIBILITY_SECRET).setLocalOnly(true).setAutoCancel(true)
             .setContentIntent(open).build())
         return true

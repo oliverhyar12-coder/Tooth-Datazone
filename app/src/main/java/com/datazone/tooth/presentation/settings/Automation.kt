@@ -102,7 +102,7 @@ internal fun ClinicAutomation() {
     }
     GlassCard {
         Text("Appointment reminders", style = type.titleLarge)
-        Text("Private, on-device alerts about 30 minutes before booked visits. Android may delay alerts. Patient names are hidden.",
+        Text("Private alerts about 30 minutes before visits and around 9 AM for recalls. Android may delay alerts. Patient names are hidden.",
             style = type.bodyMedium)
         if (message != null) ErrorLine(checkNotNull(message))
         if (options.reminders && !options.visits.allowed()) ErrorLine("Notifications are blocked by Android.")
