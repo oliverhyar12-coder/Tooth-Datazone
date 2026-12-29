@@ -2,13 +2,17 @@
 
 **Native, offline dental clinic management for Android · Developed by Data Zone**
 
-Version 1.0.0-rc.6 supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, tracking SDK, or runtime network dependency.
+Version 1.0.0-rc.8 supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, tracking SDK, or runtime network dependency.
 
 > **Evaluation only. Use fictional records.** Make a passphrase-protected backup in **Settings** and rehearse recovery on a separate empty installation. A lost device, Keystore key or only unlock method can strand records created since the last usable backup. Uninstalling the app or clearing its storage can destroy them. See [Security and privacy](docs/SECURITY.md) before evaluation.
 
-## RC6 validation
+## Milestone 8
 
-Read the [production-readiness audit](docs/PRODUCTION_AUDIT.md) for the test evidence, security findings, performance measurements and remaining acceptance gates. This candidate keeps the same package names, Room schema 6 and TDZ4–TDZ6 recovery formats.
+Open a patient overview for prescriptions, clinical photography, treatment sessions and itemised invoices. Use Medical history for clinician-confirmed allergy status and review reminders. Finance reports collections by service. Invoice payments support an explicit historical LBP per USD rate. Read the [workflow guide](docs/MILESTONE_8.md), [recovery instructions](docs/SECURITY.md) and [validation report](MILESTONE_8_REPORT.md).
+
+## RC6 validation history
+
+Read the [production-readiness audit](docs/PRODUCTION_AUDIT.md) for the test evidence, security findings, performance measurements and remaining acceptance gates. The RC6 evidence predates the new clinical records.
 
 - Confirm patient changes before clearing an appointment reason or billing draft. Reopen a changed profile before archiving it. Check the birth date against existing exams.
 - Follow the original completed procedure through chart corrections when invoicing. A payment duplicate check also runs on edits and restores. Use a distinct receipt reference for a separate, otherwise identical payment.
@@ -84,7 +88,7 @@ See the [finance and scheduling guide](docs/FINANCE.md) for workflows, architect
 
 Follow the [release guide](docs/RELEASE.md) for versioning, artifact verification, signing and recovery.
 
-Keep the same package and signing certificate. The system installer must offer an update for an installed build. If signatures differ, keep the existing installation intact. Version 0.3.0 has no export facility, so it needs a matching signed upgrade first. The release candidate can restore TDZ4, TDZ5 and TDZ6 backups into a separate fresh clinic. Do a test restore and compare records before retiring any installation.
+Keep the same package and signing certificate. The system installer must offer an update for an installed build. If signatures differ, keep the existing installation intact. Version 0.3.0 has no export facility, so it needs a matching signed upgrade first. The release candidate can restore TDZ4, TDZ5, TDZ6 and TDZ8 backups into a separate fresh clinic. Do a test restore and compare records before retiring any installation.
 
 ## Build
 
@@ -125,7 +129,7 @@ The only value stored in Preferences DataStore is the sort option. Search terms,
 
 ## Schema changes
 
-Room version 6 adds a device-local backup history table and a digest index. Backups use TDZ6 when the chart history includes tooth position findings and TDZ5 otherwise. Version 5 added medical alerts, dental history, treatment steps, patient events and chunked clinical files. It preserves the ledger, invoice links, receipt images, patient charts and appointments added in earlier releases. The additive upgrade retains earlier patient and examination tables and the existing database key. See [Room migrations](docs/MIGRATIONS.md) for the column defaults, indexes, integrity guarantees, and encrypted upgrade test. Keep all exported schemas in Git. Never uninstall to resolve an upgrade or signing error.
+Room 8 includes the Milestone 8 clinical extensions and payment quotes. New records use TDZ8 archives. Room version 6 added a device-local backup history table and a digest index. Earlier compatible backups use TDZ6 when the chart history includes tooth position findings and TDZ5 otherwise. Version 5 added medical alerts, dental history, treatment steps, patient events and chunked clinical files. It preserves the ledger, invoice links, receipt images, patient charts and appointments added in earlier releases. The additive upgrade retains earlier patient and examination tables and the existing database key. See [Room migrations](docs/MIGRATIONS.md) for the column defaults, indexes, integrity guarantees, and encrypted upgrade test. Keep all exported schemas in Git. Never uninstall to resolve an upgrade or signing error.
 
 ## Verification
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Time equivalent queries with synthetic Room v6 data only. No device, SQLCipher or UI."""
+"""Time equivalent queries with synthetic Room v8 data only. No device, SQLCipher or UI."""
 import json
 from pathlib import Path
 import sqlite3
@@ -8,7 +8,7 @@ from time import process_time_ns
 
 root = Path(__file__).resolve().parents[1]
 fixture = (root / "app/src/sharedTest/java/com/datazone/tooth/RegisterFixture.kt").read_text()
-schema = json.loads((root / "app/schemas/com.datazone.tooth.data.database.ToothDatabase/6.json").read_text())
+schema = json.loads((root / "app/schemas/com.datazone.tooth.data.database.ToothDatabase/8.json").read_text())
 db = sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys=ON")
 for table in schema["database"]["entities"]:

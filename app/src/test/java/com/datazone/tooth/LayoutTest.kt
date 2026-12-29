@@ -50,6 +50,38 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LayoutTest {
+
+    @Test @Config(qualifiers = "w390dp-h840dp-port-mdpi")
+    fun phoneOpensClinicalGalleryAndPrescriptionForm() {
+        workspace(ThemeMode.LIGHT)
+        ui.onNodeWithText("Casey Sample").performScrollTo().performClick()
+        awaitText("Clinical photos")
+        ui.onNodeWithText("Clinical photos").performScrollTo().performClick()
+        awaitText("Import image")
+        ui.onNodeWithText("Take photo").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Prescriptions").performScrollTo().performClick()
+        awaitText("New prescription")
+        ui.onNodeWithText("New prescription").performScrollTo().performClick()
+        awaitText("Medication 1")
+        ui.onNodeWithText("Dosage").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Issue prescription").performClick()
+        awaitText("Enter professional information up to 160 characters.")
+    }
+
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun tabletShowsReviewAndItemisedInvoice() {
+        workspace(ThemeMode.DARK)
+        ui.onNodeWithText("Casey Sample").performScrollTo().performClick()
+        awaitText("Medical review due")
+        ui.onNodeWithText("Medical history").performScrollTo().performClick()
+        awaitText("Review medical history")
+        ui.onNodeWithText("Overview").performScrollTo().performClick()
+        awaitText("Itemised invoice")
+        ui.onNodeWithText("Itemised invoice").performScrollTo().performClick()
+        awaitText("Procedure 1")
+        ui.onNodeWithText("Add procedure").performScrollTo().performClick()
+        awaitText("Procedure 2")
+    }
     @get:Rule val ui = composeHostRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val database = Room.inMemoryDatabaseBuilder(context, ToothDatabase::class.java).build()

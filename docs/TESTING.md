@@ -2,6 +2,21 @@
 
 All fixtures are fictional. Run emulator checks on a fresh disposable test AVD. Never install development APKs over a clinic’s only copy of its records.
 
+## Milestone 8
+
+Run `./gradlew :domain:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleEvaluation` and `scripts/verify-test-apks.sh`. Repository tests use Room. Layout tests exercise phone and tablet windows with Robolectric. See [the results](../MILESTONE_8_REPORT.md).
+
+On the isolated Android emulator described below, run the three classes separately after installing the matching application and test APKs. Require the final OK count and check for individual skips. A successful adb process alone does not establish a test pass.
+
+```sh
+for suite in DocumentDeviceTest RecoveryTest EncryptedUpgradeTest; do
+  adb shell am instrument -w -r -e class "com.datazone.tooth.$suite" \
+    com.datazone.tooth.debug.test/androidx.test.runner.AndroidJUnitRunner
+done
+```
+
+These exercise PDF rendering and transient provider expiry on discard, recovery with independent SQLCipher keys, and seven upgrade paths to schema 8. For hardware acceptance, test a camera app, photo picker, orientation handling, print preview, encrypted sharing, revocation of destination access, and a restore onto a second device. Compare a marked image, issued directions and original payment quote against the source.
+
 ## RC6 regression checks
 
 Read the [audit](PRODUCTION_AUDIT.md) for the particular configurations and results. The charts, clinical alerts and modal controls have dedicated narrow portrait, shallow landscape and enlarged-font tests. The host activity is registered in Robolectric. No test activity is needed in an installable build.

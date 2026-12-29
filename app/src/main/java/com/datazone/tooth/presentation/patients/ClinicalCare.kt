@@ -26,7 +26,7 @@ import com.datazone.tooth.data.repository.Course
 import java.time.LocalDate
 
 @Composable
-internal fun ReviewBanner(patient: Patient, medical: Boolean) = key(patient.id, patient.modifiedAt) {
+internal fun ReviewBanner(patient: Patient, medical: Boolean, today: LocalDate) = key(patient.id, patient.modifiedAt) {
     val repo = LocalFinance.current.repo.clinical
     Live(patient.id, read = { repo.review(patient.id) }) { last ->
         val current = last?.takeIf { it.patientVersion == patient.modifiedAt }
@@ -41,7 +41,7 @@ internal fun ReviewBanner(patient: Patient, medical: Boolean) = key(patient.id, 
                 Text("Allergies · $allergy", style = type.titleSmall)
                 if (risk != null) Text("Clinical priority · $risk" +
                     if (current?.acknowledged == true) " · acknowledged" else "")
-                if (current == null || current.reviewDue <= LocalDate.now().toString()) Text("Medical review due")
+                if (current == null || current.reviewDue <= today.toString()) Text("Medical review due")
                 else Text("Next review · ${current.reviewDue}")
                 if (medical && last != null) Text("Reviewed ${last.recordedAt.displayTimestamp()}")
             }

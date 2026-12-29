@@ -14,7 +14,7 @@ legacy = check_output(["git", "show", f"7107613bc3a2bd5566b32a7ea53aa2d3908213a7
                       cwd=root, text=True)
 current = (root / source).read_text()
 fixture = (root / "app/src/sharedTest/java/com/datazone/tooth/RegisterFixture.kt").read_text()
-schema = json.loads((root / "app/schemas/com.datazone.tooth.data.database.ToothDatabase/6.json").read_text())
+schema = json.loads((root / "app/schemas/com.datazone.tooth.data.database.ToothDatabase/8.json").read_text())
 db = sqlite3.connect(":memory:")
 for table in schema["database"]["entities"]:
     for item in [table, *table.get("indices", [])]:

@@ -51,7 +51,12 @@ internal fun Prescriptions(patient: Patient) = key(patient.id) {
             repo.issue(original, credentials, notes, meds.toList())
         }) {
             Text(original.info.name)
-            Text("Allergies · " + original.info.allergies.ifBlank { "Check medical review" }, color = colors.error)
+            Live(original.id, read = { repo.review(original.id) }) { review ->
+                val confirmed = review?.patientVersion == original.modifiedAt && review.noAllergies
+                val status = original.info.allergies.ifBlank { if (confirmed) "None reported · confirmed" else "Unknown" }
+                Text("Allergies · $status", color = colors.error)
+                if (review != null) Text("Clinical priority · ${review.severity}")
+            }
             if (original.info.alerts.isNotBlank()) Text(original.info.alerts, color = colors.error)
             GlassTextField("Qualifications and registration", credentials, { credentials = it })
             meds.forEachIndexed { index, med ->
@@ -91,7 +96,7 @@ private fun PrescriptionPreview(rx: Prescription) {
         try {
             val fd = requireNotNull(context.contentResolver.openFileDescriptor(uri, "r"))
             android.graphics.pdf.PdfRenderer(fd).use { pdf ->
-                val bitmap = android.graphics.Bitmap.createBitmap(1190, 1684, android.graphics.Bitmap.Config.ARGB_8888)
+                val bitmap = androidx.core.graphics.createBitmap(1190, 1684)
                 bitmap.eraseColor(android.graphics.Color.WHITE)
                 pdf.openPage(index).use { page ->
                     page.render(bitmap, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)

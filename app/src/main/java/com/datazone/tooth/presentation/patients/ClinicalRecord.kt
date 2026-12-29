@@ -82,6 +82,8 @@ internal fun CareDialog(
                     close()
                 } catch (cancel: CancellationException) {
                     throw cancel
+                } catch (_: java.time.format.DateTimeParseException) {
+                    error = "Use a valid date in YYYY-MM-DD format."
                 } catch (invalid: IllegalArgumentException) {
                     error = invalid.message ?: "Review the selected record."
                 } catch (_: Exception) {

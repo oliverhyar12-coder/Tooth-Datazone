@@ -1,5 +1,14 @@
 # Tooth Data Zone change log
 
+## 1.0.0-rc.8 · Milestone 8 clinical and financial extensions
+
+- Record dated medical reviews, explicit allergy certainty, severity and acknowledgement against the patient revision. Follow an FDI plan through scheduling, holds, sessions, completion and cancellation.
+- Capture or import a private clinical image, compare visits and retain point annotations through archive and restore.
+- Issue clinician-authored prescriptions with a snapshot of the clinic and patient. Preview, print or export protected copies. Record and export itemised charges with exact discounts and tax.
+- Settle a bill with a quoted currency conversion. Retain the original amount and rate while crediting the invoice currency once. Inspect service collections and trends.
+- Migrate existing clinics to Room 8. Preview portable TDZ8 backups before restoring into an empty clinic. Read earlier TDZ4, TDZ5 and TDZ6 archives.
+- See [Milestone 8 validation](MILESTONE_8_REPORT.md) for deployment restrictions, test evidence and remaining work.
+
 ## 1.0.0-rc.6 · Clinical reliability and privacy review
 
 - Reject stale archive confirmations, birth dates after existing examinations, invalid cross-dentition taps and treatment completions in exams before the plan. Keep historical chart revisions.

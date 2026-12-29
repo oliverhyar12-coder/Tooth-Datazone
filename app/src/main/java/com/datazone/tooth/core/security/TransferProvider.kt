@@ -3,6 +3,7 @@ package com.datazone.tooth.core.security
 import android.content.*
 import android.database.MatrixCursor
 import android.net.Uri
+import androidx.core.net.toUri
 import android.os.*
 import android.os.storage.StorageManager
 import android.provider.OpenableColumns
@@ -16,6 +17,7 @@ class TransferProvider : ContentProvider() {
     private class Buffer(val camera: Boolean, var data: ByteArray) {
         var used = data.size
         var closed = false
+        var frozen = false
         @Synchronized fun wipe() {
             closed = true
             data.fill(0)
@@ -30,7 +32,7 @@ class TransferProvider : ContentProvider() {
 
         fun grant(context: Context, zip: ByteArray? = null): Uri {
             val name = if (zip == null) "capture.jpg" else "prescription.zip"
-            val uri = Uri.parse("content://${context.packageName}.transfer/${UUID.randomUUID()}/$name")
+            val uri = "content://${context.packageName}.transfer/${UUID.randomUUID()}/$name".toUri()
             transfers[uri] = Buffer(zip == null, zip ?: byteArrayOf())
             Handler(Looper.getMainLooper()).postDelayed({ discard(uri) }, 300_000)
             return uri
@@ -38,10 +40,15 @@ class TransferProvider : ContentProvider() {
 
         fun discard(uri: Uri) { transfers.remove(uri)?.wipe() }
 
+        fun freeze(uri: Uri) {
+            transfers[uri]?.let { slot -> synchronized(slot) { slot.frozen = true } }
+        }
+
         fun capture(uri: Uri): ByteArray {
             val slot = checkNotNull(transfers[uri])
             return synchronized(slot) {
                 check(slot.camera && slot.used > 0 && !slot.closed)
+                slot.frozen = true
                 slot.data.copyOf(slot.used)
             }
         }
@@ -75,7 +82,7 @@ class TransferProvider : ContentProvider() {
                 count
             }
             override fun onWrite(offset: Long, size: Int, data: ByteArray): Int = synchronized(slot) {
-                if (slot.closed || !slot.camera || offset !in 0L..(LIMIT-size).toLong()) {
+                if (slot.closed || slot.frozen || !slot.camera || offset !in 0L..(LIMIT-size).toLong()) {
                     throw ErrnoException("capture", OsConstants.ENOSPC)
                 }
                 if (slot.data.isEmpty()) slot.data = ByteArray(LIMIT)

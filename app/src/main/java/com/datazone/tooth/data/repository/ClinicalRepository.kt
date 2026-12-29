@@ -48,7 +48,7 @@ class ClinicalRepository(private val db: ToothDatabase) {
             "Medical information changed. Review the current record."
         }
         require(!row.noAllergies || patient.allergies.isBlank()) { "Review the recorded allergies." }
-        require(LocalDate.parse(row.reviewDue) >= LocalDate.now()) { "Select today or a later review date." }
+        require(row.reviewDue.length == 10 && LocalDate.parse(row.reviewDue) >= LocalDate.now()) { "Select today or a later review date." }
         require(row.severity != Severity.CRITICAL || row.acknowledged) { "Acknowledge the critical alert." }
         dao.insert(row)
         audit(patient.id, "Medical review", listOf(row.severity.name, "Next review ${row.reviewDue}",
@@ -61,6 +61,9 @@ class ClinicalRepository(private val db: ToothDatabase) {
         require(row.planId == plan.id && detail(plan.id).first()?.id == previous) { "Reopen the current details." }
         require(row.description.safeText(true) && row.description.length <= 2000) { "Use up to 2,000 characters." }
         require(listOfNotNull(row.estimate, row.actual).all { it in 0..MAX_AMOUNT })
+        require(listOfNotNull(row.starts, row.expected).all { it.length == 10 && LocalDate.parse(it).year in 1..9999 }) {
+            "Enter dates as YYYY-MM-DD."
+        }
         val start = row.starts?.let(LocalDate::parse) ?: LocalDate.parse(plan.current.examDate)
         require(start >= LocalDate.parse(plan.current.examDate) &&
             (row.expected == null || LocalDate.parse(row.expected) >= start)) { "Check treatment dates against the planning exam." }
@@ -71,7 +74,7 @@ class ClinicalRepository(private val db: ToothDatabase) {
     suspend fun session(patient: Long, plan: Course, date: String, notes: String) = db.withTransaction {
         validate(patient, plan)
         require(plan.current.step.stage !in listOf(Stage.CANCELLED, Stage.COMPLETED))
-        require(LocalDate.parse(date) in LocalDate.parse(plan.current.examDate)..LocalDate.now()) { "Check session date." }
+        require(date.length == 10 && LocalDate.parse(date) in LocalDate.parse(plan.current.examDate)..LocalDate.now()) { "Check session date." }
         require(notes.isNotBlank() && notes.safeText(true) && notes.length <= 2000) { "Enter session notes up to 2,000 characters." }
         dao.insert(PlanSession(planId = plan.id, date = date, notes = notes.trim()))
         audit(patient, "Session · plan #${plan.id}", date)

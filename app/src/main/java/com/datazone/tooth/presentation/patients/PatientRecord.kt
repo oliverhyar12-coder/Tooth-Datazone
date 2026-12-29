@@ -99,7 +99,7 @@ fun PatientRecord(
                             }
                     }
                     if (info.alerts.isNotBlank()) AlertBanner(info.alerts)
-                    ReviewBanner(patient, section == ProfileSection.MEDICAL)
+                    ReviewBanner(patient, section == ProfileSection.MEDICAL, today)
                 }
                 if (section == ProfileSection.OVERVIEW) DentalSummary(patient, vm) { chart(id, it) }
                 Panel(padding = 0.dp) {
@@ -135,7 +135,7 @@ fun PatientRecord(
                             }
                             when (current) {
                                 ProfileSection.OVERVIEW -> OverviewDetails(patient)
-                                ProfileSection.MEDICAL -> MedicalDetails(patient)
+                                ProfileSection.MEDICAL -> MedicalDetails(info)
                                 ProfileSection.NOTES -> Text(
                                     info.notes.ifBlank { "No clinical notes recorded." },
                                     style = type.bodyLarge, color = if (info.notes.isBlank()) colors.onSurfaceVariant else colors.onSurface,
@@ -191,9 +191,7 @@ private fun OverviewDetails(patient: Patient) {
 }
 
 @Composable
-private fun MedicalDetails(patient: Patient) {
-    val info = patient.info
-
+private fun MedicalDetails(info: PatientInfo) {
     LabeledValue("Chronic diseases", info.chronicDiseases.ifBlank { "Unknown" }, R.drawable.ic_heart_pulse)
     LabeledValue("Current medications", info.medications.ifBlank { "Unknown" }, R.drawable.ic_pill)
     LabeledValue("Previous surgeries", info.surgeries.ifBlank { "Unknown" }, R.drawable.ic_cross)

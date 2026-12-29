@@ -92,8 +92,10 @@ fun DocumentHost(lock: () -> Unit, content: @Composable () -> Unit) {
         val uri = output
         request = null
         output = null
-        if (success && uri != null && job != null) bridge.pending = job to uri
-        else uri?.let(TransferProvider::discard)
+        if (success && uri != null && job != null) {
+            TransferProvider.freeze(uri)
+            bridge.pending = job to uri
+        } else uri?.let(TransferProvider::discard)
     }
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         val job = request
