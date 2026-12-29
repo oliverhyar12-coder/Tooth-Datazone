@@ -28,6 +28,84 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 class CareTest {
+    @Test fun groupEstimatePartialPaymentAndReopen() = runBlocking {
+        val file = "fictional-group-${UUID.randomUUID()}.db"
+        fun open() = Room.databaseBuilder(context, ToothDatabase::class.java, file).build()
+        try {
+            open().useDatabase { store ->
+                LocalClinicRepository(store).initialize(Clinic("Test Clinic", "Test Dentist", "2025550100", "Example Road"))
+                LocalPatientRepository(store).add(info)
+                val chart = LocalDentalRepository(store)
+                chart.create(1, day, Dentition.PERMANENT, "")
+                val target = chart.exams(1).first().single()
+                val finance = FinanceRepository(store)
+                val plans = finance.planning
+                val id = plans.create(target, listOf(PlannedSite(16, estimate = "100.25"),
+                    PlannedSite(26, estimate = "80")), Tender.USD, day.toString())
+                assertEquals(18025L, plans.estimate(1, id).total)
+                assertTrue(finance.invoices(1, Tender.USD).first().isEmpty())
+                assertEquals(2, plans.due(day).first().size)
+                val first = plans.groups(1).first().single().courses.first()
+                finance.care.advance(1, first.id, Stage.COMPLETED, "Example", target)
+                val performed = finance.procedures(1).single().changeId
+                assertEquals(16, plans.billable(1, performed).first()!!.fdi)
+                val bill = Entry(kind = EntryKind.CHARGE, patientId = 1, category = "Filling", currency = Tender.USD,
+                    amount = 10025, date = day.toString(), procedureId = performed)
+                finance.save(bill, 3000)
+                assertNull(plans.billable(1, performed).first())
+                assertTrue(runCatching { finance.save(bill, 3000) }.isFailure)
+                chart.save(1, target.id, performed, listOf(Change(16,
+                    Finding(Condition.FILLING, setOf(Face.O), RecordType.COMPLETED),
+                    ChangeKind.CORRECT, performed, "Clarify site")))
+                val corrected = finance.procedures(1).single().changeId
+                assertTrue(runCatching { finance.save(bill.copy(procedureId = corrected)) }.isFailure)
+                assertNull(plans.billable(1, performed).first())
+            }
+            open().useDatabase { store ->
+                val finance = FinanceRepository(store)
+                val group = finance.planning.groups(1).first().single()
+                assertEquals(1, group.completed)
+                assertEquals(Stage.PLANNED, group.courses.single { it.current.fdi == 26 }.current.step.stage)
+                assertEquals(16, finance.procedures(1).single().fdi)
+                assertEquals(1, finance.planning.due(day).first().size)
+                assertEquals(7025L, finance.invoices(1, Tender.USD).first().single().remaining)
+            }
+        } finally { context.deleteDatabase(file) }
+        Unit
+    }
+
+    @Test fun recallAndGroupIsolationAndRecovery() = runBlocking {
+        val plans = ledger.planning
+        val target = dental.exams(1).first().single()
+        val sites = listOf(PlannedSite(16), PlannedSite(26), PlannedSite(16, Condition.CROWN))
+        assertTrue(runCatching { plans.create(target.copy(patientId = 2), sites, Tender.USD, null) }.isFailure)
+        assertTrue(runCatching { plans.create(target, sites + PlannedSite(99), Tender.USD, null) }.isFailure)
+        assertTrue(care.pending(1).first().isEmpty())
+        val group = plans.create(target, sites, Tender.USD, null)
+        assertTrue(runCatching { plans.estimate(2, group) }.isFailure)
+        val reason = RecallReason.CHECKUP
+        val original = plans.recall(1, reason, day.minusDays(1).toString(), "Test")
+        assertEquals(day.minusDays(1).toString(), plans.due(day).first().single().due)
+        assertTrue(runCatching { plans.recall(2, reason, day.toString(), "", original) }.isFailure)
+        val rescheduled = plans.recall(1, reason, day.toString(), "Moved", original)
+        assertTrue(runCatching { plans.recall(1, reason, day.toString(), "", original) }.isFailure)
+        assertEquals(rescheduled, plans.due(day).first().single().reference)
+        assertEquals(VisitTime(day.toString(), 570), care.reminders(day).first().single())
+        val pass = UUID.randomUUID().toString()
+        val data = ByteArrayOutputStream().also { ledger.backup.export(pass, it) }.toByteArray()
+        val proof = ledger.backup.verify(pass, data.inputStream())
+        assertEquals(9, proof.format)
+        database().useDatabase { dest ->
+            val restored = FinanceRepository(dest)
+            restored.backup.restore(pass, data.inputStream(), proof.digest)
+            assertEquals(3, restored.planning.groups(1).first().single().courses.size)
+            assertTrue(restored.planning.groups(2).first().isEmpty())
+            assertTrue(restored.planning.recalls(1, 10).first().last().replaced)
+            restored.planning.recall(1, reason, day.toString(), "Done", rescheduled, RecallState.COMPLETED)
+            assertTrue(restored.planning.due(day).first().isEmpty())
+            assertTrue(restored.care.reminders(day).first().isEmpty())
+        }
+    }
 
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun extendedRestorePinsPreviewAndPreservesClinicalRecords() = runBlocking {

@@ -1,5 +1,8 @@
 package com.datazone.tooth.presentation.chart
 
+import com.datazone.tooth.data.repository.PlannedSite
+import com.datazone.tooth.domain.finance.Tender
+import com.datazone.tooth.domain.patientNumber
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -80,6 +83,53 @@ internal fun ToothTreatments(exam: Exam, fdi: Int, editable: Boolean, dirty: Boo
                 Text("Record this procedure on exam #${exam.id} dated ${exam.date.display()}? Confirm the exam date matches the visit. Billing remains separate.")
             }
             GlassTextField(if (end) "Cancellation reason" else "Progress notes", reason, { reason = it }, lines = 3)
+        }
+    }
+}
+
+@Composable
+internal fun GroupPlanner(exam: Exam, teeth: Set<Int>) = key(exam.id, teeth) {
+    val vm = LocalFinance.current
+    var show by remember { mutableStateOf(false) }
+    OutlinedButton({ show = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Text("Plan treatment · ${teeth.size} teeth")
+    }
+    if (show) {
+        val snapshot = remember { exam }
+        val sites = remember { teeth.sorted().map { PlannedSite(it) }.toMutableStateList() }
+        var currency by remember { mutableStateOf(Tender.USD) }
+        var start by remember { mutableStateOf("") }
+        CareDialog("Multi-tooth treatment plan", "Save plan", { show = false }, {
+            val id = vm.repo.planning.create(snapshot, sites.toList(), currency, start.ifBlank { null })
+            vm.notice = "Plan #$id saved · open the patient overview for estimates"
+        }) {
+            Text("Exam #${exam.id} · ${exam.date} · ${patientNumber(exam.patientId)}")
+            Options(currency, Tender.entries, { it.name }, { next ->
+                if (currency != next) {
+                    currency = next
+                    sites.indices.forEach { sites[it] = sites[it].copy(estimate = "") }
+                }
+            })
+            DateField("Start date (optional)", start, true) { start = it }
+            sites.forEachIndexed { index, site ->
+                HorizontalDivider()
+                Text("FDI ${site.fdi} · ${Tooth.require(site.fdi).name}", style = type.titleMedium)
+                Options(site.procedure, Condition.entries.filter { it.canRecordProcedure },
+                    { it.labelFor(RecordType.COMPLETED) }, {
+                        sites[index] = site.copy(procedure = it, faces = emptySet())
+                    })
+                if (site.procedure.supportsFaces) FacePicker(Selection(setOf(site.fdi)), site.faces) {
+                    sites[index] = site.copy(faces = it)
+                }
+                GlassTextField("Description", site.description, { sites[index] = site.copy(description = it) })
+                GlassTextField("Estimate · $currency", site.estimate, { sites[index] = site.copy(estimate = it) })
+                FlowRow {
+                    TextButton({ sites.add(index + 1, PlannedSite(site.fdi)) }) { Text("Add procedure · ${site.fdi}") }
+                    if (sites.count { it.fdi == site.fdi } > 1) {
+                        TextButton({ sites.removeAt(index) }) { Text("Remove procedure") }
+                    }
+                }
+            }
         }
     }
 }

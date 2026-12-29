@@ -33,6 +33,17 @@ data class DueItem(val patientId: Long, val name: String, val due: String, val s
 
 @Dao
 interface WorkDao {
+    @Query("""WITH RECURSIVE chain(id) AS (SELECT :performed UNION
+        SELECT c.id FROM dental_changes c JOIN chain ON c.previousId=chain.id)
+        SELECT c.id AS changeId,t.fdi,f.code,x.examDate FROM chain
+        JOIN dental_changes c ON c.id=chain.id JOIN clinical_conditions f ON f.changeId=c.id
+        JOIN exam_teeth t ON t.id=c.toothId JOIN dental_exams x ON x.id=t.examId
+        WHERE x.patientId=:patient AND f.recordType='COMPLETED'
+        AND NOT EXISTS(SELECT 1 FROM dental_changes n WHERE n.previousId=c.id)
+        AND NOT EXISTS(SELECT 1 FROM entries e WHERE e.archived=0 AND e.kind='CHARGE'
+            AND e.procedureId IN (SELECT id FROM chain))""")
+    fun billable(patient: Long, performed: Long): Flow<Procedure?>
+
     @Insert suspend fun link(rows: List<PlanMember>)
     @Query("""SELECT m.* FROM plan_members m JOIN treatment_steps s ON m.planId=s.id
         JOIN exam_teeth t ON t.id=s.toothId JOIN dental_exams x ON x.id=t.examId

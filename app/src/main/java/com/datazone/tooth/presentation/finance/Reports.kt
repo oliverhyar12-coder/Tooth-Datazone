@@ -254,3 +254,18 @@ class LocalPrint(private val title: String, private val bytes: ByteArray) : Prin
         worker.shutdown()
     }
 }
+
+fun writeEstimate(estimate: com.datazone.tooth.data.repository.Estimate, output: OutputStream) {
+    Paper(estimate.clinic, "Treatment estimate").use { page ->
+        page.line("Plan #${estimate.group}    /    Effective ${estimate.effective}    /    ${estimate.currency}", true)
+        page.line("${patientNumber(estimate.patient)}    /    ${estimate.name}")
+        page.line(estimate.clinic.dentist + "    /    " + estimate.clinic.phone)
+        estimate.lines.forEachIndexed { index, item ->
+            page.line("${index + 1}.  FDI ${item.fdi}    /    ${estimate.currency.format(item.amount)}", true)
+            page.line(item.procedure)
+        }
+        page.line("Estimated total    " + estimate.currency.format(estimate.total), true)
+        page.line("For discussion with your dentist. Billing is separate.")
+        page.finish(output)
+    }
+}

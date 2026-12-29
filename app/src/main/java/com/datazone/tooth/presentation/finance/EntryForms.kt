@@ -59,6 +59,14 @@ internal fun PatientSelector(person: Person?, select: (Person?) -> Unit) {
     }
 }
 
+private fun procedureCategory(item: Procedure) = when (item.code.name) {
+    "FILLING" -> "Filling"
+    "ROOT_CANAL" -> "Root canal treatment"
+    "IMPLANT" -> "Dental implant"
+    "EXTRACTED" -> "Tooth extraction"
+    else -> "Other services"
+}
+
 @Composable
 internal fun EntryEditor(form: Sheet.Editor, currency: Tender) {
     val vm = LocalFinance.current
@@ -71,16 +79,16 @@ internal fun EntryEditor(form: Sheet.Editor, currency: Tender) {
         Person(it.entry.patientId!!, it.patient.orEmpty())
     }) }
     var invoice by remember { mutableStateOf(form.invoice) }
-    var procedure by remember { mutableStateOf<Procedure?>(null) }
+    var procedure by remember { mutableStateOf(form.completed) }
     var convert by remember { mutableStateOf(false) }
     var rate by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf(old?.let { currency.decimal(it.amount) }.orEmpty()) }
     var initial by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(old?.date ?: LocalDate.now().toString()) }
-    var description by remember { mutableStateOf(old?.description.orEmpty()) }
+    var description by remember { mutableStateOf(old?.description ?: form.completed?.let { "FDI ${it.fdi} · ${it.code.label} · ${it.examDate}" }.orEmpty()) }
     var supplier by remember { mutableStateOf(old?.supplier.orEmpty()) }
     var method by remember { mutableStateOf(old?.method ?: Method.CASH) }
-    var category by remember { mutableStateOf(old?.category ?: if (cost) expenses.first() else services.first()) }
+    var category by remember { mutableStateOf(old?.category ?: form.completed?.let(::procedureCategory) ?: if (cost) expenses.first() else services.first()) }
     var cadence by remember { mutableStateOf(old?.cadence ?: Cadence.ONCE) }
     var discard by remember { mutableStateOf(false) }
     var changeLink by remember { mutableStateOf<Boolean?>(null) }
@@ -140,7 +148,9 @@ internal fun EntryEditor(form: Sheet.Editor, currency: Tender) {
                 if (it == null) requestChange(true) else person = it
             } else Text(person!!.name + "  ·  " + patientNumber(person!!.id), style = type.titleMedium)
             person?.let { patient ->
-                if (bill) {
+                if (form.completed != null) {
+                    Text("Completed · FDI ${form.completed.fdi} · ${form.completed.code.label} · ${form.completed.examDate}")
+                } else if (bill) {
                     Live(patient.id, read = { flow { emit(vm.repo.procedures(patient.id)) } }) { done ->
                         if (done.isNotEmpty()) {
                             Text("Completed treatment", style = type.labelLarge)
@@ -150,13 +160,7 @@ internal fun EntryEditor(form: Sheet.Editor, currency: Tender) {
                             }, {
                                 procedure = it
                                 if (it != null) {
-                                    category = when (it.code.name) {
-                                        "FILLING" -> "Filling"
-                                        "ROOT_CANAL" -> "Root canal treatment"
-                                        "IMPLANT" -> "Dental implant"
-                                        "EXTRACTED" -> "Tooth extraction"
-                                        else -> "Other services"
-                                    }
+                                    category = procedureCategory(it)
                                     description = "FDI ${it.fdi} · ${it.code.label} · ${it.examDate}"
                                 }
                             })

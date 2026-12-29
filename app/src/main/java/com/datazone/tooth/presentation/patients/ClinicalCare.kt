@@ -1,5 +1,8 @@
 package com.datazone.tooth.presentation.patients
 
+import androidx.compose.ui.platform.LocalContext
+import com.datazone.tooth.domain.finance.EntryKind
+import java.io.ByteArrayOutputStream
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
@@ -165,5 +168,56 @@ private fun PlanDetails(patient: Patient, plan: Course) {
     Live(plan.id, limit, read = { repo.sessions(plan.id, limit + 1) }) { sessions ->
         sessions.take(limit).forEach { Text("${it.date} · ${it.notes}") }
         if (sessions.size > limit) TextButton({ limit += 5 }) { Text("Older sessions") }
+    }
+}
+
+@Composable
+internal fun GroupedPlans(patient: Patient) = key(patient.id) {
+    val vm = LocalFinance.current
+    val repo = vm.repo.planning
+    Live(patient.id, read = { repo.groups(patient.id) }) { groups ->
+        groups.forEach { group ->
+            key(group.id) {
+                ExpandableCard("Plan #${group.id} · ${group.courses.map { it.current.fdi }.distinct().joinToString()}",
+                    "${group.completed} of ${group.active.size} complete") {
+                    if (group.active.isNotEmpty()) LinearProgressIndicator(
+                        { group.completed.toFloat() / group.active.size }, Modifier.fillMaxWidth())
+                    group.courses.forEach { course ->
+                        key(course.id) {
+                            val item = course.current
+                            Text("#${course.id} · ${item.label()} · ${item.step.stage.label}", style = type.titleSmall)
+                            PlanDetails(patient, course)
+                            item.step.performedId?.let { performed ->
+                                if (!patient.archived) Live(performed, read = {
+                                    repo.billable(patient.id, performed)
+                                }) { procedure ->
+                                    if (procedure == null) Text("Already billed or no longer billable")
+                                    else TextButton({
+                                        vm.show(Sheet.Editor(EntryKind.CHARGE, Person(patient.id, patient.info.name),
+                                            completed = procedure))
+                                    }) { Text("Invoice FDI ${procedure.fdi} · ${procedure.code.label}") }
+                                }
+                            }
+                            HorizontalDivider()
+                        }
+                    }
+                    if (!patient.archived && group.active.isNotEmpty()) {
+                        val context = LocalContext.current
+                        var print by remember { mutableStateOf(false) }
+                        FilledTonalButton({ print = true }) { Text("Print estimate") }
+                        if (print) CareDialog("Print estimate #${group.id}", "Print", { print = false }, {
+                            val bytes = withContext(Dispatchers.IO) {
+                                val estimate = repo.estimate(patient.id, group.id)
+                                ByteArrayOutputStream().also { writeEstimate(estimate, it) }.toByteArray()
+                            }
+                            LocalPrint("Treatment estimate", bytes).launch(context)
+                        }) {
+                            Text("${patient.info.name} · ${patientNumber(patient.id)}")
+                            Text("Send current estimates for all non-cancelled items to a trusted print service. No charge will be posted.")
+                        }
+                    }
+                }
+            }
+        }
     }
 }

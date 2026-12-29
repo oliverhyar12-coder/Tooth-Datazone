@@ -21,7 +21,7 @@ data class Person(val id: Long, val name: String)
 sealed interface Sheet {
     data class Editor(
         val kind: EntryKind, val patient: Person? = null, val invoice: LedgerRow? = null,
-        val editing: LedgerRow? = null,
+        val editing: LedgerRow? = null, val completed: Procedure? = null,
     ) : Sheet
     data class Review(val row: LedgerRow) : Sheet
     data class Archive(val row: LedgerRow) : Sheet
