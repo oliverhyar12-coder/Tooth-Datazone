@@ -1,6 +1,6 @@
 # Installation, signing and recovery
 
-Tooth Data Zone 1.0.0-rc.8 (version code 14) is a release candidate for acceptance testing. Use fictional data. Clinical deployment requires an approved signing identity, a release security review, tested backup recovery, clinical validation and a device management policy. See the [RC6 audit](PRODUCTION_AUDIT.md).
+Tooth Data Zone 1.0.0-rc.9 (version code 15) is a release candidate for acceptance testing. Use fictional data. Clinical deployment requires an approved signing identity, a release security review, tested backup recovery, clinical validation and a device management policy. See the [RC6 audit](PRODUCTION_AUDIT.md).
 
 ## Get an evaluation build
 
@@ -25,9 +25,9 @@ scripts/verify-update.py original.apk candidate.apk EXPECTED_SHA256_OF_CANDIDATE
 
 The script requires a higher Android version code, an identical application ID, a matching single verified signing certificate and the expected file digest. Treat the original APK as a trusted input. The verifier deliberately rejects signer changes and same-version rebuilds. If the original signing key is unavailable, keep the existing installation and use the separate evaluation package on synthetic data.
 
-### Milestone 8 upgrade
+### Milestone 9 upgrade
 
-Use the same application ID and signing certificate. Check version code 14 and back up the source first. Confirm a restore in an independent empty evaluation installation. After updating, verify the register, chart, payments, photos and prescriptions. The app upgrades older Room schemas to 8. Any TDZ8 archive needs a Milestone 8 reader. See the [Milestone 8 guide](MILESTONE_8.md).
+Use the same application ID and signing certificate. Check version code 15 and back up the source first. Confirm a restore in an independent empty evaluation installation. After updating, verify the register, chart, payments, photos and prescriptions. The app upgrades older Room schemas to 9. TDZ9 requires a Milestone 9 reader. See the [Milestone 9 guide](MILESTONE_9.md).
 
 ### Backups with position observations
 

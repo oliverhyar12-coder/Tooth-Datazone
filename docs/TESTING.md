@@ -168,3 +168,18 @@ adb shell am instrument -w -e class com.datazone.tooth.RecoveryTest "$runner"
 ## 3D chart
 
 `DentalModelTest` projects every FDI site, checks picking after camera changes, rotates each individual tooth and verifies how active revisions affect the mesh. The two model workflows in `LayoutTest` use a 1280 × 800 tablet and a 360 × 800 phone. Run them with `TDZ_LAYOUT_REVIEW=1` to save synthetic previews under `app/build/layout-review/`. The device test `RecoveryTest.patientModelsAfterEncryptedReopen` renders two fictional mixed exams after closing and reopening an isolated SQLCipher database. On target hardware, check drag latency, two-finger gestures, selection under occlusion, screen reader controls and both orientations.
+
+## Milestone 9 workflow checks
+
+Run `./gradlew :domain:test :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug`. CareTest covers independent completion, billing retries before and after correction, a file-backed reopen, task dates, patient isolation, duplicate reschedule prevention, and portable TDZ9 restore. PatientDataTest includes the Room 8 export. LayoutTest includes a landscape multi-selection and a portrait recall with reminders off.
+
+On an isolated API 26 or newer test emulator with Wi-Fi and mobile data off, install matching debug and instrumentation APKs. Verify airplane mode and no active default network. Run these classes individually.
+
+```sh
+for suite in PlanningDeviceTest DocumentDeviceTest 'EncryptedUpgradeTest#upgradeFromV8'; do
+  adb shell am instrument -w -r -e class "com.datazone.tooth.$suite" \
+    com.datazone.tooth.debug.test/androidx.test.runner.AndroidJUnitRunner
+done
+```
+
+PlanningDeviceTest uses a disposable random-key SQLCipher file. DocumentDeviceTest opens generated PDFs with Android's PDF renderer and checks A4 dimensions. Confirm actual print output separately. Use a disposable clinic to test reminder delivery under power saving, permission changes, a reboot and timezone changes.
