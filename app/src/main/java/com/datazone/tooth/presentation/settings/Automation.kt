@@ -122,7 +122,7 @@ internal fun ClinicAutomation() {
         Text("Automatic backups", style = type.titleLarge)
         val status = options.status
         Text(when (status.days) { 1 -> "Daily"; 7 -> "Weekly"; else -> "Off" }, color = colors.primary, style = type.titleMedium)
-        Text("Keeps the two latest encrypted snapshots on this device. Runs while unlocked and catches up on unlock. Save a copy elsewhere to protect against device loss.", style = type.bodyMedium)
+        Text("Keeps two scheduled copies and the latest pre-update copy on this device. Runs while unlocked and catches up on unlock. Save a copy elsewhere to protect against device loss.", style = type.bodyMedium)
         if (options.backupFailed) ErrorLine("Automatic backup failed. Check storage and configure the schedule again.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GlassButton(if (status.days == 0) "Set schedule" else "Change schedule", { show = true })

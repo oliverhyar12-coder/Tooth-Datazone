@@ -47,7 +47,7 @@ data class BackupProof(val digest: String, val patients: Long, val entries: Long
     val format: Int, val photos: Long, val prescriptions: Long, val created: Long?)
 
 enum class BackupAction(val label: String) {
-    CREATED("Manual backup"), ROTATED("Scheduled backup"), COPIED("Exported snapshot"),
+    CREATED("Manual backup"), PRE_UPDATE("Pre-update backup"), ROTATED("Scheduled backup"), COPIED("Exported snapshot"),
     VERIFIED("Integrity verified"), RESTORED("Clinic restored"),
 }
 

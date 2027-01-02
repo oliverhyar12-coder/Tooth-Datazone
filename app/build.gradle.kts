@@ -12,6 +12,12 @@ val releaseMetadata = Properties().apply {
     rootProject.file("version.properties").inputStream().use { load(it) }
 }
 
+val updateFeed = providers.gradleProperty("tdzUpdateFeed").orElse("").get()
+require(updateFeed.isEmpty() || updateFeed.matches(Regex("https://[a-zA-Z0-9.-]+/[a-zA-Z0-9._/-]+"))) {
+    "tdzUpdateFeed must be an HTTPS URL without credentials, a query or a fragment."
+}
+val otaEnabled = updateFeed.isNotEmpty()
+
 android {
     namespace = "com.datazone.tooth"
     compileSdk = 36
@@ -22,6 +28,7 @@ android {
         targetSdk = 36
         versionCode = releaseMetadata.getProperty("versionCode").toInt()
         versionName = releaseMetadata.getProperty("versionName")
+        buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -44,6 +51,12 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
+    }
+    sourceSets["debug"].java.srcDir("src/offline/java")
+    sourceSets["evaluation"].java.srcDir("src/offline/java")
+    sourceSets["release"].apply {
+        java.srcDir(if (otaEnabled) "src/ota/java" else "src/offline/java")
+        if (otaEnabled) manifest.srcFile("src/ota/AndroidManifest.xml")
     }
     buildFeatures {
         compose = true
@@ -71,6 +84,7 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 dependencies {
     implementation(project(":domain"))
+    if (otaEnabled) "releaseImplementation"("androidx.work:work-runtime-ktx:2.11.1")
     val compose = platform("androidx.compose:compose-bom:2025.10.01")
     implementation(compose)
     implementation("androidx.compose.material3:material3")

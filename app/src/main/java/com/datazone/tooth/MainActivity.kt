@@ -31,6 +31,8 @@ import com.datazone.tooth.presentation.navigation.Workspace
 import com.datazone.tooth.presentation.finance.DocumentHost
 import com.datazone.tooth.presentation.theme.BrandInk
 import com.datazone.tooth.presentation.theme.ToothTheme
+import com.datazone.tooth.update.UpdateEntry
+import com.datazone.tooth.update.scheduleUpdates
 import dagger.hilt.android.AndroidEntryPoint
 import javax.crypto.Cipher
 
@@ -43,6 +45,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         super.onCreate(savedInstanceState)
+        scheduleUpdates(this)
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         window.decorView.protectClinicalContent()
@@ -64,6 +67,7 @@ class MainActivity : FragmentActivity() {
                 LocalTextInteraction provides session::touch,
             ) {
                 DocumentHost(session::lock) { ToothApp(session, available, ::showPrompt) }
+                UpdateEntry(this@MainActivity, session)
             }
         }
     }

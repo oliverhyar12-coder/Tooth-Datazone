@@ -23,7 +23,11 @@ class BackupSchedule(private val directory: File, keys: DeviceKeys) {
     private val rule = PrivateState(directory, "tdz-schedule-v1", keys)
     private val folder = File(directory, "recovery")
     private fun snapshot(slot: Int) = AtomicFile(File(folder, "clinic-$slot.tdz"))
-    private fun files() = (0..1).map(::snapshot).filter { it.baseFile.isFile }.sortedByDescending { it.baseFile.lastModified() }
+    private fun updateSnapshot() = AtomicFile(File(folder, "pre-update.tdz"))
+    private fun scheduledFiles() = (0..1).map(::snapshot).filter { it.baseFile.isFile }
+        .sortedByDescending { it.baseFile.lastModified() }
+    private fun files() = (scheduledFiles() + updateSnapshot()).filter { it.baseFile.isFile }
+        .sortedByDescending { it.baseFile.lastModified() }
     private fun status(days: Int) = BackupStatus(days, files().map { it.baseFile.lastModified() })
 
     suspend fun disable() = withContext(Dispatchers.IO) {
@@ -44,17 +48,26 @@ class BackupSchedule(private val directory: File, keys: DeviceKeys) {
         mutex.withLock {
             val config = rule.read() ?: return@withLock status(0)
             val days = config.substringBefore('\n').toInt()
-            val stamp = files().firstOrNull()?.baseFile?.lastModified() ?: 0L
+            val stamp = scheduledFiles().firstOrNull()?.baseFile?.lastModified() ?: 0L
             if (now - stamp >= TimeUnit.DAYS.toMillis(days.toLong())) create(backup, config.substringAfter('\n'))
             status(days)
         }
     }
 
     private suspend fun create(backup: ClinicBackup, phrase: String) {
-        check(folder.isDirectory || folder.mkdirs())
-        val previous = files().firstOrNull()?.baseFile
+        val previous = scheduledFiles().firstOrNull()?.baseFile
         val target = if (previous == snapshot(0).baseFile) snapshot(1) else snapshot(0)
-        // Keep both good slots until the complete candidate authenticates on disk.
+        write(backup, phrase, target, BackupAction.ROTATED)
+    }
+
+    suspend fun beforeUpdate(backup: ClinicBackup, phrase: String) = withContext(Dispatchers.IO) {
+        require(strongPassphrase(phrase))
+        mutex.withLock { write(backup, phrase, updateSnapshot(), BackupAction.PRE_UPDATE) }
+    }
+
+    private suspend fun write(backup: ClinicBackup, phrase: String, target: AtomicFile, action: BackupAction) {
+        check(folder.isDirectory || folder.mkdirs())
+        // Keep the existing snapshots until the complete candidate authenticates on disk.
         val pending = File(folder, "pending.tdz")
         try {
             val digest = pending.outputStream().use { output ->
@@ -63,7 +76,7 @@ class BackupSchedule(private val directory: File, keys: DeviceKeys) {
             val proof = pending.inputStream().use { backup.verify(phrase, it) }
             check(proof.digest == digest)
             Files.move(pending.toPath(), target.baseFile.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
-            backup.record(BackupAction.ROTATED, digest)
+            backup.record(action, digest)
         } finally {
             pending.delete()
         }

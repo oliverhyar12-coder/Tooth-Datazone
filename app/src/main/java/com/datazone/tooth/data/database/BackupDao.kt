@@ -15,7 +15,7 @@ data class BackupEvent(
 
 @Dao
 interface BackupDao {
-    @Query("SELECT MAX(recordedAt) FROM backup_events WHERE operation IN ('CREATED','ROTATED','COPIED')")
+    @Query("SELECT MAX(recordedAt) FROM backup_events WHERE operation IN ('CREATED','ROTATED','COPIED','PRE_UPDATE')")
     fun lastCreated(): Flow<Long?>
 
     @Insert suspend fun record(event: BackupEvent)

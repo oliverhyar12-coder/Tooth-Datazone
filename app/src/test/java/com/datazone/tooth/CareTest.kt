@@ -445,6 +445,36 @@ class CareTest {
         assertTrue(runCatching { care.read(2, id) }.isFailure)
     }
 
+    @Test fun preUpdateBackupIsVerifiedAndKeptSeparateFromScheduledCopies() = runBlocking {
+        val root = File(context.cacheDir, "update-backup-${UUID.randomUUID()}")
+        try {
+            val backups = BackupSchedule(root, TestDeviceKeys())
+            val phrase = UUID.randomUUID().toString()
+            val scheduled = backups.enable(ledger.backup, 7, phrase).snapshots.single()
+            val first = ledger.planning.recall(1, RecallReason.POST_OP, day.toString(), "Fictional note")
+            backups.beforeUpdate(ledger.backup, phrase)
+            val copies = backups.disable().snapshots
+            assertTrue(scheduled in copies)
+            val update = copies.single { it != scheduled }
+            val output = ByteArrayOutputStream()
+            val digest = backups.copy(update, output)
+            val payload = output.toByteArray()
+            assertFalse(payload.decodeToString().contains("Fictional note"))
+            assertEquals(digest, ledger.backup.verify(phrase, payload.inputStream()).digest)
+            assertTrue(runCatching { backups.beforeUpdate(ledger.backup, "short") }.isFailure)
+            assertEquals(copies, backups.disable().snapshots)
+            database().useDatabase { target ->
+                val restored = FinanceRepository(target)
+                restored.backup.restore(phrase, payload.inputStream(), digest)
+                assertEquals(first, restored.planning.recalls(1, 8).first().single().recall.id)
+                assertEquals(info, LocalPatientRepository(target).find(1).first()!!.info)
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+        Unit
+    }
+
     @Test fun attachmentAndTreatmentSurviveEncryptedRotation() = runBlocking {
         val pdf = "%PDF-1.7\n".toByteArray() + ByteArray(610000) { it.toByte() }
         val id = care.attach(1, "Example document", "application/pdf", pdf)
