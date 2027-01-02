@@ -13,7 +13,10 @@ import zipfile
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("variant", choices=("release", "debug", "evaluation"))
 parser.add_argument("apk", type=Path)
+parser.add_argument("--ota", action="store_true", help="Verify the release manifest with WorkManager and OTA permissions")
 args = parser.parse_args()
+if args.ota and args.variant != "release":
+    parser.error("--ota requires a release build")
 variant, apk = args.variant, args.apk
 tools = Path(os.environ["ANDROID_HOME"]) / "build-tools" / "35.0.0"
 aapt = tools / "aapt"
@@ -32,6 +35,9 @@ if "testOnly" in badging or ("application-debuggable" in badging) != (variant !=
 allowed = {'android.permission.USE_BIOMETRIC', 'android.permission.USE_FINGERPRINT',
            'android.permission.POST_NOTIFICATIONS', 'android.permission.RECEIVE_BOOT_COMPLETED',
            package_name + '.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'}
+if args.ota:
+    allowed |= {"android.permission.INTERNET", "android.permission.REQUEST_INSTALL_PACKAGES",
+                "android.permission.ACCESS_NETWORK_STATE", "android.permission.WAKE_LOCK"}
 actual = set(re.findall(r"uses-permission[^:]*: name='([^']+)'", badging))
 if actual != allowed:
     sys.exit("Unexpected permission change: " + repr(actual ^ allowed))
@@ -52,8 +58,11 @@ for kind, attrs in component.findall(tree):
     if re.search(r'android:exported\(.*?\)=\(type 0x12\)0xffffffff', attrs):
         permission = re.search(r'android:permission\(.*?\)="([^"]+)"', attrs)
         public[(kind, match.group(1))] = permission.group(1) if permission else None
-if public != {('activity', 'com.datazone.tooth.MainActivity'): None,
-              ('receiver', 'androidx.profileinstaller.ProfileInstallReceiver'): 'android.permission.DUMP'}:
+expected_public = {('activity', 'com.datazone.tooth.MainActivity'): None,
+              ('receiver', 'androidx.profileinstaller.ProfileInstallReceiver'): 'android.permission.DUMP'}
+if args.ota:
+    expected_public['service', 'androidx.work.impl.background.systemjob.SystemJobService'] = 'android.permission.BIND_JOB_SERVICE'
+if public != expected_public:
     sys.exit('Review exported manifest components')
 
 # zipalign checks ZIP offsets. ELF program headers govern memory mapping on the device.
@@ -98,4 +107,4 @@ with zipfile.ZipFile(apk) as package:
     for path in native:
         verify_library(path, package.read(path))
 print(f"{variant} {name} ({code}) passed. {len(actual)} allowed permissions and "
-      f"{len(native)} native libraries. No network or broad storage access.")
+      f"{len(native)} native libraries. No broad storage access." + (" OTA manifest verified." if args.ota else " No network access."))

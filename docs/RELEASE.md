@@ -1,6 +1,6 @@
 # Installation, signing and recovery
 
-Tooth Data Zone 1.0.0-rc.9 (version code 15) is a release candidate for acceptance testing. Use fictional data. Clinical deployment requires an approved signing identity, a release security review, tested backup recovery, clinical validation and a device management policy. See the [RC6 audit](PRODUCTION_AUDIT.md).
+Tooth Data Zone 1.0.0-rc.10 (version code 16) is a release candidate for acceptance testing. Use fictional data. Clinical deployment requires an approved signing identity, a release security review, tested backup recovery, clinical validation and a device management policy. See the [RC6 audit](PRODUCTION_AUDIT.md).
 
 ## Get an evaluation build
 
@@ -27,7 +27,7 @@ The script requires a higher Android version code, an identical application ID, 
 
 ### Milestone 9 upgrade
 
-Use the same application ID and signing certificate. Check version code 15 and back up the source first. Confirm a restore in an independent empty evaluation installation. After updating, verify the register, chart, payments, photos and prescriptions. The app upgrades older Room schemas to 9. TDZ9 requires a Milestone 9 reader. See the [Milestone 9 guide](MILESTONE_9.md).
+Use the same application ID and signing certificate. Check version code 16 and back up the source first. Confirm a restore in an independent empty evaluation installation. After updating, verify the register, chart, payments, photos and prescriptions. The app upgrades older Room schemas to 9. TDZ9 requires a Milestone 9 reader. See the [Milestone 9 guide](MILESTONE_9.md).
 
 ### Backups with position observations
 
@@ -86,3 +86,5 @@ python3 scripts/audit-maven.py /path/to/Maven-all.zip build/reports/build-tools-
 ```
 
 An explicit version match returns a nonzero exit status. Review each affected range, including advisories without enumerated versions. Record the input digest, review date and decisions. The checker does not infer ranges. Review native libraries, the SDK, Gradle distribution, repositories, Actions and platform updates separately. No clinic data is used.
+
+For the stable update channel and signing workflow, see [OTA release and recovery instructions](OTA.md).

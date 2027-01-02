@@ -2,9 +2,13 @@
 
 **Native, offline dental clinic management for Android · Developed by Data Zone**
 
-Version 1.0.0-rc.9 supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, tracking SDK, or runtime network dependency.
+Version 1.0.0-rc.10 supports one dentist and one clinic per installation. The app runs locally on Android 8.0 and newer. It has no server, external account, subscription, tracking SDK, or runtime network dependency for clinic work.
 
 > **Evaluation only. Use fictional records.** Make a passphrase-protected backup in **Settings** and rehearse recovery on a separate empty installation. A lost device, Keystore key or only unlock method can strand records created since the last usable backup. Uninstalling the app or clearing its storage can destroy them. See [Security and privacy](docs/SECURITY.md) before evaluation.
+
+## Stable updates
+
+Configured release builds can discover and verify signed GitHub Releases and take an encrypted recovery copy before handing off to Android's installer. See [OTA release and recovery instructions](docs/OTA.md).
 
 ## Milestone 9
 

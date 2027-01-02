@@ -1,0 +1,120 @@
+name: Stable Android OTA
+
+on:
+  push:
+    tags:
+      - 'v[0-9]*.[0-9]*.[0-9]*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stable-android-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    if: "!contains(github.ref_name, '-') && !contains(github.ref_name, '+')"
+    timeout-minutes: 40
+    env:
+      TDZ_OTA: '1'
+      TDZ_UPDATE_FEED: ${{ vars.TDZ_UPDATE_FEED }}
+      PRIVATE_REPO: ${{ github.event.repository.private }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+        with:
+          cache-disabled: true
+      - name: Validate tag and select distribution channel
+        shell: bash
+        run: |
+          set -euo pipefail
+          name=$(sed -n 's/^versionName=//p' version.properties)
+          [[ $name =~ ^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$ && "$GITHUB_REF_NAME" == "v$name" ]]
+          feed="$TDZ_UPDATE_FEED"
+          if [[ "$PRIVATE_REPO" == true ]]; then
+            [[ "$feed" == https://* && "$feed" != https://github.com/* && "$feed" != https://api.github.com/* ]]
+          elif [[ -z "$feed" ]]; then
+            feed="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/tdz-update.json"
+          fi
+          [[ "$feed" =~ ^https://[a-zA-Z0-9.-]+/[a-zA-Z0-9._/-]+/tdz-update\.json$ || "$feed" =~ ^https://[a-zA-Z0-9.-]+/tdz-update\.json$ ]]
+          printf 'TDZ_EFFECTIVE_FEED=%s\n' "$feed" >> "$GITHUB_ENV"
+      - name: Build and test release
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
+          ./gradlew "-PtdzUpdateFeed=$TDZ_EFFECTIVE_FEED" :domain:test :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+          test -z "$(git status --porcelain app/schemas)"
+          scripts/verify-release.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: verified-unsigned-apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 2
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: android-production
+    permissions:
+      contents: write
+    env:
+      TDZ_OTA: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
+        with:
+          name: verified-unsigned-apk
+          path: app/build/outputs/apk/release
+      - name: Sign and verify
+        env:
+          TDZ_KEYSTORE_B64: ${{ secrets.TDZ_KEYSTORE_B64 }}
+          TDZ_KEY_ALIAS: ${{ secrets.TDZ_KEY_ALIAS }}
+          TDZ_STORE_PASSWORD: ${{ secrets.TDZ_STORE_PASSWORD }}
+          TDZ_KEY_PASSWORD: ${{ secrets.TDZ_KEY_PASSWORD }}
+          TDZ_CERT_SHA256: ${{ vars.TDZ_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          umask 077
+          export TDZ_KEYSTORE
+          TDZ_KEYSTORE=$(mktemp "$RUNNER_TEMP/tdz-key.XXXXXXXX")
+          trap 'rm -f "$TDZ_KEYSTORE"' EXIT
+          printf '%s' "${TDZ_KEYSTORE_B64:?Missing signing key}" | base64 --decode > "$TDZ_KEYSTORE"
+          unset TDZ_KEYSTORE_B64
+          scripts/sign-release.sh
+      - name: Publish verified stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir=app/build/outputs/apk/release
+          apk="$dir/tooth-data-zone-${GITHUB_REF_NAME#v}.apk"
+          git for-each-ref --format='%(contents)' "$GITHUB_REF" > "$RUNNER_TEMP/release-notes.md"
+          python3 scripts/release-metadata.py "$GITHUB_REF_NAME" "$apk" "$RUNNER_TEMP/release-notes.md"
+          previous=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 \
+            --json isLatest,tagName --jq '[.[] | select(.isLatest)][0].tagName // ""')
+          if [[ -n "$previous" ]]; then
+            old="tooth-data-zone-${previous#v}.apk"
+            gh release download "$previous" --repo "$GITHUB_REPOSITORY" --pattern "$old" --dir "$RUNNER_TEMP"
+            python3 scripts/verify-update.py "$RUNNER_TEMP/$old" "$apk" "$(cut -d ' ' -f1 "$dir/SHA256SUMS.txt")"
+          fi
+          gh release create "$GITHUB_REF_NAME" "$apk" "$dir/tdz-update.json" "$dir/SHA256SUMS.txt" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Tooth Data Zone ${GITHUB_REF_NAME#v}" \
+            --notes-file "$RUNNER_TEMP/release-notes.md"
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --latest
